@@ -69,7 +69,7 @@ the [Maison setup and usage guide](docs/setup.md).
 
 **Requirements:**
 
-- Node.js 22.18+ or 24.11+ on those release lines for Vite+ checks
+- Node.js `^22.18.0 || ^24.11.0`, on an up-to-date patch release
 - `npm` package manager
 
 **Follow these steps to get started with Maison and begin crafting your Hydrogen-driven storefront:**

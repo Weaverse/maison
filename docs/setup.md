@@ -29,7 +29,7 @@ truth for page composition and theme-setting values.
 
 Install or obtain:
 
-- Node.js **22.12.0 or newer** (`node --version`)
+- Node.js **`^22.18.0 || ^24.11.0`**, on an up-to-date patch release (`node --version`)
 - npm, which is included with Node (`npm --version`)
 - Git (`git --version`)
 - access to a Shopify store with the Hydrogen or Headless sales channel
