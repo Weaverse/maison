@@ -1,19 +1,17 @@
+import { gql, type StorefrontApi } from "@shopify/hydrogen";
 import {
   type WeaverseComponentLoaderArgs,
   createSchema,
   type WeaverseCollection,
   type WeaverseProduct,
 } from "@weaverse/hydrogen/react-router";
-import type {
-  CollectionProductsQuery,
-  FeaturedProductsQuery,
-  ProductsByIdsQuery,
-} from "storefront-api.generated";
 import type { SectionProps } from "~/components/section";
 import { layoutInputs, Section } from "~/components/section";
 import { PRODUCT_CARD_FRAGMENT } from "~/graphql/fragments";
 import { maybeFilterOutCombinedListingsQuery } from "~/utils/combined-listings";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { hasField, unwrapStorefront } from "~/utils/storefront";
 interface FeaturedProductsData {
   selectionMethod: "auto" | "collection" | "manual";
   collection?: WeaverseCollection;
@@ -42,7 +40,8 @@ export default function FeaturedProducts(props: FeaturedProductsProps) {
   );
 }
 
-const FEATURED_PRODUCTS_QUERY = `#graphql
+const FEATURED_PRODUCTS_QUERY = gql(
+  `
   query featuredProducts($buyer: BuyerInput, $country: CountryCode, $language: LanguageCode, $query: String)
   @inContext(buyer: $buyer, country: $country, language: $language) {
     products(first: 16, query: $query) {
@@ -51,10 +50,12 @@ const FEATURED_PRODUCTS_QUERY = `#graphql
       }
     }
   }
-  ${PRODUCT_CARD_FRAGMENT}
-`;
+`,
+  [PRODUCT_CARD_FRAGMENT],
+);
 
-const COLLECTION_PRODUCTS_QUERY = `#graphql
+const COLLECTION_PRODUCTS_QUERY = gql(
+  `
   query collectionProducts($buyer: BuyerInput, $country: CountryCode, $language: LanguageCode, $handle: String!)
   @inContext(buyer: $buyer, country: $country, language: $language) {
     collection(handle: $handle) {
@@ -65,10 +66,12 @@ const COLLECTION_PRODUCTS_QUERY = `#graphql
       }
     }
   }
-  ${PRODUCT_CARD_FRAGMENT}
-`;
+`,
+  [PRODUCT_CARD_FRAGMENT],
+);
 
-const PRODUCTS_BY_IDS_QUERY = `#graphql
+const PRODUCTS_BY_IDS_QUERY = gql(
+  `
   query productsByIds($buyer: BuyerInput, $country: CountryCode, $language: LanguageCode, $ids: [ID!]!)
   @inContext(buyer: $buyer, country: $country, language: $language) {
     nodes(ids: $ids) {
@@ -77,8 +80,9 @@ const PRODUCTS_BY_IDS_QUERY = `#graphql
       }
     }
   }
-  ${PRODUCT_CARD_FRAGMENT}
-`;
+`,
+  [PRODUCT_CARD_FRAGMENT],
+);
 
 export type FeaturedProductsLoaderData = Awaited<ReturnType<typeof loader>>;
 
@@ -86,24 +90,21 @@ export const loader = async (
   args: WeaverseComponentLoaderArgs<FeaturedProductsData>,
 ) => {
   const { data, weaverse } = args;
-  const { language, country } = weaverse.storefront.i18n;
   const { selectionMethod = "manual", collection, products } = data;
 
   const buyer = await weaverse.customerAccount?.getBuyer();
   const buyerVariables = buyer ? { buyer } : {};
 
   if (selectionMethod === "collection" && collection?.handle) {
-    const result = await weaverse.storefront.query<CollectionProductsQuery>(
-      COLLECTION_PRODUCTS_QUERY,
-      {
+    const result = await weaverse.storefront
+      .graphql(COLLECTION_PRODUCTS_QUERY, {
         variables: {
-          country,
-          language,
           handle: collection.handle,
           ...buyerVariables,
         },
-      },
-    );
+        cache: CACHE_DEFAULT,
+      })
+      .then(unwrapStorefront);
     return {
       products: {
         nodes: result.collection?.products.nodes || [],
@@ -115,36 +116,33 @@ export const loader = async (
     const ids = products.map(
       (product) => `gid://shopify/Product/${product.id}`,
     );
-    const { nodes } = await weaverse.storefront.query<ProductsByIdsQuery>(
-      PRODUCTS_BY_IDS_QUERY,
-      {
+    const { nodes } = await weaverse.storefront
+      .graphql(PRODUCTS_BY_IDS_QUERY, {
         variables: {
-          country,
-          language,
           ids,
           ...buyerVariables,
         },
-      },
-    );
+        cache: CACHE_DEFAULT,
+      })
+      .then(unwrapStorefront);
     return {
       products: {
-        nodes: nodes.filter(Boolean),
+        // `nodes(ids:)` answers with any node type; keep the products.
+        nodes: nodes.filter((node) => hasField(node, "handle")),
       },
     };
   }
 
   if (selectionMethod === "auto") {
-    return await weaverse.storefront.query<FeaturedProductsQuery>(
-      FEATURED_PRODUCTS_QUERY,
-      {
+    return await weaverse.storefront
+      .graphql(FEATURED_PRODUCTS_QUERY, {
         variables: {
-          country,
-          language,
           query: maybeFilterOutCombinedListingsQuery,
           ...buyerVariables,
         },
-      },
-    );
+        cache: CACHE_DEFAULT,
+      })
+      .then(unwrapStorefront);
   }
 
   // Nothing picked yet: let the section render its placeholder cards instead
@@ -227,3 +225,14 @@ export const schema = createSchema({
     ],
   },
 });
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type CollectionProductsQuery = StorefrontApi.ResultOf<
+  typeof COLLECTION_PRODUCTS_QUERY
+>;
+export type FeaturedProductsQuery = StorefrontApi.ResultOf<
+  typeof FEATURED_PRODUCTS_QUERY
+>;
+export type ProductsByIdsQuery = StorefrontApi.ResultOf<
+  typeof PRODUCTS_BY_IDS_QUERY
+>;

@@ -1,10 +1,12 @@
+import { gql, type StorefrontApi } from "@shopify/hydrogen";
 import {
   MEDIA_FRAGMENT,
   PRODUCT_OPTION_FRAGMENT,
   SELLING_PLAN_GROUP_FRAGMENT,
 } from "~/graphql/fragments";
 
-export const PRODUCT_QUERY = `#graphql
+export const PRODUCT_QUERY = gql(
+  `
   query product(
     $buyer: BuyerInput
     $country: CountryCode
@@ -28,6 +30,8 @@ export const PRODUCT_QUERY = `#graphql
         id
         url
         altText
+        width
+        height
       }
       collections(first: 1) {
         nodes {
@@ -114,10 +118,9 @@ export const PRODUCT_QUERY = `#graphql
       }
     }
   }
-  ${MEDIA_FRAGMENT}
-  ${PRODUCT_OPTION_FRAGMENT}
-  ${SELLING_PLAN_GROUP_FRAGMENT}
-` as const;
+`,
+  [MEDIA_FRAGMENT, PRODUCT_OPTION_FRAGMENT, SELLING_PLAN_GROUP_FRAGMENT],
+);
 
 /**
  * The market the current locale resolves to.
@@ -125,9 +128,9 @@ export const PRODUCT_QUERY = `#graphql
  * B2Bridge needs the market GID to apply a rule's market restrictions, and
  * rejects `market` without one (`INVALID_REQUEST: market must be { id,
  * countryCode }`). Nothing else in the storefront needed the id, so it is not
- * carried on `storefront.i18n` and has to be asked for.
+ * carried on `storefront.locale` and has to be asked for.
  */
-export const MARKET_QUERY = `#graphql
+export const MARKET_QUERY = gql(`
   query Market($country: CountryCode, $language: LanguageCode)
   @inContext(country: $country, language: $language) {
     localization {
@@ -139,4 +142,7 @@ export const MARKET_QUERY = `#graphql
       }
     }
   }
-`;
+`);
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type ProductQuery = StorefrontApi.ResultOf<typeof PRODUCT_QUERY>;

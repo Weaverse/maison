@@ -9,7 +9,8 @@ import type {
   ShopPolicy,
 } from "@shopify/hydrogen/storefront-api-types";
 import type { BreadcrumbList, CollectionPage, Offer } from "schema-dts";
-import type { ProductQuery, ShopFragment } from "storefront-api.generated";
+import type { ProductQuery } from "~/graphql/queries";
+import type { ShopFragment } from "~/utils/root.server";
 
 function root({
   shop,

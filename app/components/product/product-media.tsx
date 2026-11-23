@@ -10,7 +10,7 @@ import type {
   Media_Video_Fragment,
   MediaFragment,
   ProductVariantFragment,
-} from "storefront-api.generated";
+} from "~/graphql/fragments";
 import { FreeMode, Navigation, Pagination, Thumbs } from "swiper/modules";
 import { Swiper, type SwiperClass, SwiperSlide } from "swiper/react";
 import { ArrowLeft, ArrowRight } from "~/components/icons";

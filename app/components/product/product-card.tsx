@@ -10,7 +10,7 @@ import { useViewTransitionState } from "react-router";
 import type {
   ProductCardFragment,
   ProductVariantFragment,
-} from "storefront-api.generated";
+} from "~/graphql/fragments";
 import { Image } from "~/components/image";
 import { Link } from "~/components/link";
 import { RevealUnderline } from "~/components/reveal-underline";

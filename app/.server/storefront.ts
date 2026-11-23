@@ -5,6 +5,7 @@ import {
   createStorefrontClient,
   type PublicStorefrontClient,
   type RequestScopedPrivateStorefrontClient,
+  type ShopifyMatchedLocale,
   type ShopifyRequestContext,
 } from "@shopify/hydrogen";
 import type { I18nLocale } from "~/types/locale";
@@ -15,9 +16,18 @@ import { i18n } from "~/utils/locale";
 // `cache` from `graphql()`. Every query passes one, so carry it here.
 type StorefrontCallOptions = { cache?: CachingStrategy };
 
-export type Storefront =
+/**
+ * The locale the client resolved, with the theme's own fields (`currency`,
+ * `label`, ...) that the i18n definition carries on every entry.
+ */
+export type StorefrontLocale = ShopifyMatchedLocale<typeof i18n>;
+
+// The client types do not carry the i18n definition through, so its locale is
+// typed as a bare `{language, country, pathPrefix}`; restore the theme's.
+export type Storefront = (
   | RequestScopedPrivateStorefrontClient<StorefrontCallOptions>
-  | PublicStorefrontClient<StorefrontCallOptions>;
+  | PublicStorefrontClient<StorefrontCallOptions>
+) & { locale: StorefrontLocale };
 
 export type StorefrontRequestContext = ShopifyRequestContext<typeof i18n>;
 
@@ -128,7 +138,7 @@ export function createRequestStorefront({
         ...config,
         privateStorefrontToken: env.PRIVATE_STOREFRONT_API_TOKEN,
       },
-    });
+    }) as Storefront;
   }
 
   return createStorefrontClient({
@@ -138,5 +148,5 @@ export function createRequestStorefront({
       ...config,
       publicStorefrontToken: env.PUBLIC_STOREFRONT_API_TOKEN || undefined,
     },
-  });
+  }) as Storefront;
 }

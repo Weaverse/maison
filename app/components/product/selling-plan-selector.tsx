@@ -2,7 +2,7 @@ import { Money } from "@shopify/hydrogen";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { useLocation, useNavigate } from "react-router";
-import type { SellingPlanGroupFragment } from "storefront-api.generated";
+import type { SellingPlanGroupFragment } from "~/graphql/fragments";
 
 interface SellingPlanSelectorProps {
   sellingPlanGroups: {

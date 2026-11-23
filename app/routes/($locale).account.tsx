@@ -1,9 +1,5 @@
 import { SignOutIcon } from "@phosphor-icons/react";
-import {
-  CacheNone,
-  flattenConnection,
-  generateCacheControlHeader,
-} from "@shopify/hydrogen";
+import { flattenConnection } from "@shopify/hydrogen";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
 import type {
   CustomerDetailsFragment,
@@ -29,7 +25,7 @@ import { ProductCard } from "~/components/product/product-card";
 import { Section } from "~/components/section";
 import { Swimlane } from "~/components/swimlane";
 import { usePrefixPathWithLocale } from "~/hooks/use-prefix-path-with-locale";
-import { routeHeaders } from "~/utils/cache";
+import { CACHE_NONE, cacheControlHeader, routeHeaders } from "~/utils/cache";
 import { doLogout } from "./($locale).account_.logout";
 import {
   type FeaturedData,
@@ -61,7 +57,7 @@ export async function loader({ context }: LoaderFunctionArgs) {
 
   return data(
     { customer, featuredData },
-    { headers: { "Cache-Control": generateCacheControlHeader(CacheNone()) } },
+    { headers: { "Cache-Control": cacheControlHeader(CACHE_NONE) } },
   );
 }
 

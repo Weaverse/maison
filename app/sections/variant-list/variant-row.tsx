@@ -17,10 +17,10 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import type {
-  CartApiQueryFragment,
   ProductVariantFragment,
   SellingPlanGroupFragment,
-} from "storefront-api.generated";
+} from "~/graphql/fragments";
+import type { CartApiQueryFragment } from "storefront-api.generated";
 import {
   useB2BLinePrice,
   useB2BPricing,

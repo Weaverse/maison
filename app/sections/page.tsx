@@ -1,6 +1,6 @@
 import { createSchema, useTranslation } from "@weaverse/hydrogen/react-router";
 import { useLoaderData } from "react-router";
-import type { PageDetailsQuery } from "storefront-api.generated";
+import type { PageDetailsQuery } from "~/routes/($locale).pages.$pageHandle";
 import { Link } from "~/components/link";
 import { layoutInputs, Section, type SectionProps } from "~/components/section";
 

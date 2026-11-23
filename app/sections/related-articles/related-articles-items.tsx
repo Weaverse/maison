@@ -6,7 +6,7 @@ import {
 } from "@weaverse/hydrogen/react-router";
 import { cva, type VariantProps } from "class-variance-authority";
 import { useLoaderData } from "react-router";
-import type { ArticleFragment } from "storefront-api.generated";
+import type { ArticleFragment } from "~/routes/($locale).blogs.$blogHandle.$articleHandle";
 import { Image } from "~/components/image";
 import { useAnimation } from "~/hooks/use-animation";
 import { ArticleCard } from "~/sections/blogs";

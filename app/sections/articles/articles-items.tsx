@@ -5,7 +5,7 @@ import {
   useTranslation,
 } from "@weaverse/hydrogen/react-router";
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ArticleFragment } from "storefront-api.generated";
+import type { ArticleFragment } from "~/routes/($locale).blogs.$blogHandle.$articleHandle";
 import { Image } from "~/components/image";
 import { Link } from "~/components/link";
 import { RevealUnderline } from "~/components/reveal-underline";

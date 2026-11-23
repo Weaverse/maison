@@ -1,13 +1,14 @@
+import { gql, type StorefrontApi } from "@shopify/hydrogen";
 import type { SeoConfig } from "@shopify/hydrogen";
 import { getPaginationVariables, getSeoMeta } from "@shopify/hydrogen";
 import type { RouteLoaderArgs } from "@weaverse/hydrogen/react-router";
 import type { MetaFunction } from "react-router";
-import type { CollectionsQuery } from "storefront-api.generated";
-import { routeHeaders } from "~/utils/cache";
+import { CACHE_DEFAULT, routeHeaders } from "~/utils/cache";
 import { COLLECTION_PRODUCT_COUNT_LIMIT, PAGINATION_SIZE } from "~/utils/const";
 import { seoPayload } from "~/utils/seo.server";
 import { WeaverseContent } from "~/weaverse";
 
+import { unwrapStorefront } from "~/utils/storefront";
 export const headers = routeHeaders;
 
 export const loader = async (args: RouteLoaderArgs) => {
@@ -22,14 +23,15 @@ export const loader = async (args: RouteLoaderArgs) => {
 
   // Load collections data and weaverseData in parallel
   const [{ collections }, weaverseData] = await Promise.all([
-    storefront.query<CollectionsQuery>(COLLECTIONS_QUERY, {
-      variables: {
-        ...variables,
-        country: storefront.i18n.country,
-        language: storefront.i18n.language,
-        productCountLimit: COLLECTION_PRODUCT_COUNT_LIMIT,
-      },
-    }),
+    storefront
+      .graphql(COLLECTIONS_QUERY, {
+        variables: {
+          ...variables,
+          productCountLimit: COLLECTION_PRODUCT_COUNT_LIMIT,
+        },
+        cache: CACHE_DEFAULT,
+      })
+      .then(unwrapStorefront),
     weaverse.loadPage({
       type: "COLLECTION_LIST",
     }),
@@ -55,7 +57,7 @@ export default function Collections() {
   return <WeaverseContent />;
 }
 
-const COLLECTIONS_QUERY = `#graphql
+const COLLECTIONS_QUERY = gql(`
   query collections(
     $country: CountryCode
     $language: LanguageCode
@@ -117,4 +119,7 @@ const COLLECTIONS_QUERY = `#graphql
       }
     }
   }
-` as const;
+`);
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type CollectionsQuery = StorefrontApi.ResultOf<typeof COLLECTIONS_QUERY>;

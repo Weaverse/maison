@@ -8,7 +8,6 @@ import { getSelectedProductOptions } from "@weaverse/hydrogen/react-router";
 import { useEffect } from "react";
 import type { LoaderFunctionArgs, MetaArgs } from "react-router";
 import { useLoaderData } from "react-router";
-import type { ProductQuery } from "storefront-api.generated";
 import invariant from "tiny-invariant";
 import { CUSTOMER_LOCATIONS_QUERY } from "~/graphql/customer-locations-query.account";
 import { PRODUCT_QUERY } from "~/graphql/queries";
@@ -19,7 +18,7 @@ import {
   isB2BridgeConfigured,
   resolveB2BridgeOverlays,
 } from "~/utils/b2bridge/client.server";
-import { routeHeaders } from "~/utils/cache";
+import { CACHE_DEFAULT, routeHeaders } from "~/utils/cache";
 import {
   COMBINED_LISTINGS_CONFIGS,
   isCombinedListing,
@@ -32,6 +31,7 @@ import {
 import { seoPayload } from "~/utils/seo.server";
 import { WeaverseContent } from "~/weaverse";
 
+import { unwrapStorefront } from "~/utils/storefront";
 export const headers = routeHeaders;
 
 export async function loadB2BCustomerData(args: LoaderFunctionArgs) {
@@ -127,8 +127,8 @@ async function loadB2BridgePricing(
     // headless storefront without an Admin API call. Only `customer_ids` is
     // usable here — worth confirming with B2Bridge that it is authoritative.
     customerTags: [],
-    country: storefront.i18n.country,
-    currencyCode: storefront.i18n.currency,
+    country: storefront.locale.country,
+    currencyCode: storefront.locale.currency,
   });
 }
 
@@ -160,15 +160,16 @@ export async function loader(args: LoaderFunctionArgs) {
 
   const [{ shop, product }, weaverseData, b2bridgeOverlays] = await Promise.all(
     [
-      storefront.query<ProductQuery>(PRODUCT_QUERY, {
-        variables: {
-          handle,
-          ...buyerVariables,
-          selectedOptions,
-          country: storefront.i18n.country,
-          language: storefront.i18n.language,
-        },
-      }),
+      storefront
+        .graphql(PRODUCT_QUERY, {
+          variables: {
+            handle,
+            ...buyerVariables,
+            selectedOptions,
+          },
+          cache: CACHE_DEFAULT,
+        })
+        .then(unwrapStorefront),
       weaverse.loadPage({ type: "PRODUCT", handle }),
       loadB2BridgePricing(context, isLoggedIn),
       // Add other queries here, so that they are loaded in parallel
@@ -193,7 +194,7 @@ export async function loader(args: LoaderFunctionArgs) {
       // Makes "did it actually fire?" answerable from the dev server output,
       // without having to read prices off the rendered page.
       console.log(
-        `[B2Bridge] repriced ${applied} variant node(s) of "${handle}" in ${storefront.i18n.country}`,
+        `[B2Bridge] repriced ${applied} variant node(s) of "${handle}" in ${storefront.locale.country}`,
       );
     }
   }

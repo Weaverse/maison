@@ -27,6 +27,8 @@ import type {
   HeadlessRequest,
 } from "./types";
 
+import { CACHE_LONG } from "~/utils/cache";
+import { unwrapStorefront } from "~/utils/storefront";
 /**
  * Pricing the cart through B2Bridge.
  *
@@ -111,9 +113,11 @@ async function loadMarket(
   context: Context,
 ): Promise<{ id: string; countryCode: string } | null> {
   try {
-    const result = await context.storefront.query(MARKET_QUERY, {
-      cache: context.storefront.CacheLong(),
-    });
+    const result = await context.storefront
+      .graphql(MARKET_QUERY, {
+        cache: CACHE_LONG,
+      })
+      .then(unwrapStorefront);
     const id = result?.localization?.market?.id;
     const countryCode = result?.localization?.country?.isoCode;
     return id && countryCode ? { id, countryCode } : null;

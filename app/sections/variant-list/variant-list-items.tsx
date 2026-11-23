@@ -13,10 +13,8 @@ import { useTranslation } from "@weaverse/hydrogen/react-router";
 import { useEffect, useMemo } from "react";
 import type { FetcherWithComponents } from "react-router";
 import { Await, useMatches, useRouteLoaderData } from "react-router";
-import type {
-  ProductQuery,
-  ProductVariantFragment,
-} from "storefront-api.generated";
+import type { ProductQuery } from "~/graphql/queries";
+import type { ProductVariantFragment } from "~/graphql/fragments";
 import { Button } from "~/components/button";
 import { B2BPricingProvider } from "~/components/cart/b2b-cart-pricing";
 import { toggleCartDrawer } from "~/components/layout/cart-drawer";

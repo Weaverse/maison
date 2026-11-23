@@ -1,19 +1,17 @@
-import { mapSelectedProductOptionToObject } from "@shopify/hydrogen";
+import {
+  mapSelectedProductOptionToObject,
+  gql,
+  type StorefrontApi,
+} from "@shopify/hydrogen";
 import { data, type LoaderFunctionArgs } from "react-router";
-import type {
-  PredictiveArticleFragment,
-  PredictiveCollectionFragment,
-  PredictivePageFragment,
-  PredictiveProductFragment,
-  PredictiveQueryFragment,
-  PredictiveSearchQuery,
-} from "storefront-api.generated";
 import { NO_PREDICTIVE_SEARCH_RESULTS } from "~/hooks/use-predictive-search";
 import type {
   NormalizedPredictiveSearch,
   NormalizedPredictiveSearchResults,
 } from "~/types/predictive-search";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { unwrapStorefront } from "~/utils/storefront";
 type PredictiveSearchResultItem =
   | PredictiveArticleFragment
   | PredictiveCollectionFragment
@@ -88,14 +86,17 @@ async function fetchPredictiveSearchResults({
     };
   }
 
-  const searchData = await context.storefront.query(PREDICTIVE_SEARCH_QUERY, {
-    variables: {
-      limit,
-      limitScope: "EACH",
-      searchTerm,
-      types: searchTypes,
-    },
-  });
+  const searchData = await context.storefront
+    .graphql(PREDICTIVE_SEARCH_QUERY, {
+      variables: {
+        limit,
+        limitScope: "EACH",
+        searchTerm,
+        types: searchTypes,
+      },
+      cache: CACHE_DEFAULT,
+    })
+    .then(unwrapStorefront);
 
   if (!searchData) {
     throw new Error("No data returned from Shopify API");
@@ -253,7 +254,7 @@ function normalizePredictiveSearchResults(
   return { results, totalResults };
 }
 
-const PREDICTIVE_SEARCH_QUERY = `#graphql
+const PREDICTIVE_SEARCH_QUERY = gql(`
   fragment PredictiveArticle on Article {
     __typename
     id
@@ -360,4 +361,24 @@ const PREDICTIVE_SEARCH_QUERY = `#graphql
       }
     }
   }
-` as const;
+`);
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type PredictiveSearchQuery = StorefrontApi.ResultOf<
+  typeof PREDICTIVE_SEARCH_QUERY
+>;
+export type PredictiveArticleFragment = NonNullable<
+  PredictiveSearchQuery["predictiveSearch"]
+>["articles"][number];
+export type PredictiveCollectionFragment = NonNullable<
+  PredictiveSearchQuery["predictiveSearch"]
+>["collections"][number];
+export type PredictivePageFragment = NonNullable<
+  PredictiveSearchQuery["predictiveSearch"]
+>["pages"][number];
+export type PredictiveProductFragment = NonNullable<
+  PredictiveSearchQuery["predictiveSearch"]
+>["products"][number];
+export type PredictiveQueryFragment = NonNullable<
+  PredictiveSearchQuery["predictiveSearch"]
+>["queries"][number];

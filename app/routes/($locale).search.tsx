@@ -11,6 +11,8 @@ import {
   getPaginationVariables,
   getSeoMeta,
   Pagination,
+  gql,
+  type StorefrontApi,
 } from "@shopify/hydrogen";
 import type {
   Filter,
@@ -25,10 +27,6 @@ import { clsx } from "clsx";
 import { Suspense, useEffect, useState } from "react";
 import type { LoaderFunctionArgs, MetaArgs } from "react-router";
 import { Await, Form, useLoaderData } from "react-router";
-import type {
-  QuerySuggestionQuery,
-  SearchQuery,
-} from "storefront-api.generated";
 import { Button } from "~/components/button";
 import Link, { variants } from "~/components/link";
 import { ProductCard } from "~/components/product/product-card";
@@ -54,6 +52,8 @@ import {
   getFeaturedData,
 } from "./($locale).api.featured-items";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { hasField, unwrapStorefront } from "~/utils/storefront";
 export async function loader({
   request,
   context: { storefront, customerAccount },
@@ -101,18 +101,19 @@ export async function loader({
         : {};
 
     let runSearch = (term: string) =>
-      storefront.query<SearchQuery>(SEARCH_QUERY, {
-        variables: {
-          searchTerm: term,
-          ...variables,
-          ...buyerVariables,
-          country: storefront.i18n.country,
-          language: storefront.i18n.language,
-          filters,
-          sortKey,
-          reverse,
-        },
-      });
+      storefront
+        .graphql(SEARCH_QUERY, {
+          variables: {
+            searchTerm: term,
+            ...variables,
+            ...buyerVariables,
+            filters,
+            sortKey,
+            reverse,
+          },
+          cache: CACHE_DEFAULT,
+        })
+        .then(unwrapStorefront);
 
     let trimmedTerm = searchTerm.trim();
     let data = await runSearch(trimmedTerm);
@@ -130,16 +131,14 @@ export async function loader({
     // Only on an empty result, and only to a term Shopify itself proposes, so
     // a search for something this shop does not sell still says so.
     if (!data.search?.nodes?.length) {
-      let { predictiveSearch } = await storefront.query<QuerySuggestionQuery>(
-        QUERY_SUGGESTION_QUERY,
-        {
+      let { predictiveSearch } = await storefront
+        .graphql(QUERY_SUGGESTION_QUERY, {
           variables: {
             searchTerm: trimmedTerm,
-            country: storefront.i18n.country,
-            language: storefront.i18n.language,
           },
-        },
-      );
+          cache: CACHE_DEFAULT,
+        })
+        .then(unwrapStorefront);
       let suggestion = predictiveSearch?.queries?.[0]?.text?.trim();
       if (
         suggestion &&
@@ -183,9 +182,9 @@ export async function loader({
 
       if (foundValue.id === "filter.v.price") {
         const input = JSON.parse(foundValue.input as string) as ProductFilter;
-        const min = parseAsCurrency(input.price?.min ?? 0, storefront.i18n);
+        const min = parseAsCurrency(input.price?.min ?? 0, storefront.locale);
         const max = input.price?.max
-          ? parseAsCurrency(input.price.max, storefront.i18n)
+          ? parseAsCurrency(input.price.max, storefront.locale)
           : "";
         const label = min && max ? `${min} - ${max}` : "Price";
 
@@ -212,7 +211,11 @@ export async function loader({
         description: "Search results",
         seo: { title: "Search", description: seoDescription },
         metafields: [],
-        products,
+        // `search` answers with any searchable type; the SEO payload reads
+        // the products.
+        products: {
+          nodes: products.nodes.filter((node) => hasField(node, "handle")),
+        },
         updatedAt: new Date().toISOString(),
       },
     }),
@@ -564,7 +567,7 @@ function getRecommendations(
  * The same source the search drawer's suggestions come from, so a term picked
  * there resolves to the products that suggestion stands for.
  */
-const QUERY_SUGGESTION_QUERY = `#graphql
+const QUERY_SUGGESTION_QUERY = gql(`
   query querySuggestion(
     $country: CountryCode
     $language: LanguageCode
@@ -576,9 +579,10 @@ const QUERY_SUGGESTION_QUERY = `#graphql
       }
     }
   }
-` as const;
+`);
 
-const SEARCH_QUERY = `#graphql
+const SEARCH_QUERY = gql(
+  `
   query search(
     $buyer: BuyerInput
     $country: CountryCode
@@ -666,8 +670,9 @@ const SEARCH_QUERY = `#graphql
         }
       }
   }
-  ${PRODUCT_CARD_FRAGMENT}
-` as const;
+`,
+  [PRODUCT_CARD_FRAGMENT],
+);
 
 function getSortValuesFromParam(sortParam: SortParam | null): {
   sortKey: SearchSortKeys;
@@ -717,3 +722,9 @@ function parseAsCurrency(value: number, locale: I18nLocale) {
     currency: locale.currency,
   }).format(value);
 }
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type QuerySuggestionQuery = StorefrontApi.ResultOf<
+  typeof QUERY_SUGGESTION_QUERY
+>;
+export type SearchQuery = StorefrontApi.ResultOf<typeof SEARCH_QUERY>;

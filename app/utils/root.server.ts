@@ -1,15 +1,12 @@
-import { getShopAnalytics } from "@shopify/hydrogen";
+import { getShopAnalytics, gql, type StorefrontApi } from "@shopify/hydrogen";
 import type { AppLoadContext, LoaderFunctionArgs } from "react-router";
-import type {
-  LayoutQuery,
-  MenuFragment,
-  SwatchesQuery,
-} from "storefront-api.generated";
 import invariant from "tiny-invariant";
 import type { EnhancedMenu } from "~/types/menu";
 import { getLocaleSegment, localeCode } from "~/utils/locale";
 import { seoPayload } from "~/utils/seo.server";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { hasField, unwrapStorefront } from "~/utils/storefront";
 /**
  * Load data necessary for rendering content above the fold. This is the critical data
  * needed to render the page. If it's unavailable, the whole page should 400 or 500 error.
@@ -55,10 +52,10 @@ export async function loadCriticalData({
       storefrontAccessToken: env.PUBLIC_STOREFRONT_API_TOKEN,
       withPrivacyBanner: false,
       // localize the privacy banner
-      country: storefront.i18n.country,
-      language: storefront.i18n.language,
+      country: storefront.locale.country,
+      language: storefront.locale.language,
     },
-    // From the context rather than `storefront.i18n`: that one is resolved
+    // From the context rather than `storefront.locale`: that one is resolved
     // from the URL alone, before Shopify has confirmed the locale is live.
     selectedLocale: localization.selectedLocale,
     availableLocales: localization.availableLocales,
@@ -91,13 +88,14 @@ export function loadDeferredData({ context }: LoaderFunctionArgs) {
 
 async function getLayoutData({ storefront, env }: AppLoadContext) {
   const data = await storefront
-    .query<LayoutQuery>(LAYOUT_QUERY, {
+    .graphql(LAYOUT_QUERY, {
       variables: {
         headerMenuHandle: "main-menu",
         footerMenuHandle: "footer",
-        language: storefront.i18n.language,
       },
+      cache: CACHE_DEFAULT,
     })
+    .then(unwrapStorefront)
     .catch(console.error);
 
   invariant(data, "No data returned from Shopify API");
@@ -144,10 +142,9 @@ async function getSwatchesConfigs(context: AppLoadContext) {
   if (!type) {
     return { colors: [], images: [] };
   }
-  const { metaobjects } = await context.storefront.query<SwatchesQuery>(
-    SWATCHES_QUERY,
-    { variables: { type } },
-  );
+  const { metaobjects } = await context.storefront
+    .graphql(SWATCHES_QUERY, { variables: { type }, cache: CACHE_DEFAULT })
+    .then(unwrapStorefront);
   const colors: Swatch[] = [];
   const images: Swatch[] = [];
   for (const { id, fields } of metaobjects.nodes) {
@@ -156,7 +153,7 @@ async function getSwatchesConfigs(context: AppLoadContext) {
       fields.find(({ key }) => key === "image") || {};
     const { value: name } = fields.find(({ key }) => key === "label") || {};
     if (imageRef) {
-      const url = imageRef?.image?.url;
+      const url = hasField(imageRef, "image") ? imageRef.image?.url : undefined;
       if (url) {
         images.push({ id, name, value: url });
       }
@@ -305,7 +302,7 @@ function resolveToFromType(
   }
 }
 
-const LAYOUT_QUERY = `#graphql
+const LAYOUT_QUERY = gql(`
   query layout(
     $country: CountryCode
     $language: LanguageCode
@@ -387,9 +384,9 @@ const LAYOUT_QUERY = `#graphql
       ...ParentMenuItem
     }
   }
-` as const;
+`);
 
-const SWATCHES_QUERY = `#graphql
+const SWATCHES_QUERY = gql(`
   query swatches($type: String!) {
     metaobjects(first: 250, type: $type) {
       nodes {
@@ -412,4 +409,12 @@ const SWATCHES_QUERY = `#graphql
       }
     }
   }
-` as const;
+`);
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type LayoutQuery = StorefrontApi.ResultOf<typeof LAYOUT_QUERY>;
+export type MenuFragment = NonNullable<LayoutQuery["headerMenu"]>;
+export type ParentMenuItemFragment = MenuFragment["items"][number];
+export type ChildMenuItemFragment = ParentMenuItemFragment["items"][number];
+export type ShopFragment = LayoutQuery["shop"];
+export type SwatchesQuery = StorefrontApi.ResultOf<typeof SWATCHES_QUERY>;

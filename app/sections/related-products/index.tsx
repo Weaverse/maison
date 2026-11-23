@@ -1,7 +1,7 @@
 import { createSchema } from "@weaverse/hydrogen/react-router";
 import { Suspense } from "react";
 import { Await, useLoaderData } from "react-router";
-import type { ProductCardFragment } from "storefront-api.generated";
+import type { ProductCardFragment } from "~/graphql/fragments";
 import { ProductCard } from "~/components/product/product-card";
 import { layoutInputs, Section, type SectionProps } from "~/components/section";
 import { Swimlane } from "~/components/swimlane";

@@ -3,10 +3,8 @@ import { CartForm, Money, useOptimisticCart } from "@shopify/hydrogen";
 import type { CurrencyCode } from "@shopify/hydrogen/storefront-api-types";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
 import { type FetcherWithComponents, useFetcher } from "react-router";
-import type {
-  CartApiQueryFragment,
-  ProductVariantFragment,
-} from "storefront-api.generated";
+import type { ProductVariantFragment } from "~/graphql/fragments";
+import type { CartApiQueryFragment } from "storefront-api.generated";
 import { Button } from "~/components/button";
 import {
   useB2BLinesTotal,

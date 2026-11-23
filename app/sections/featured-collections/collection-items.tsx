@@ -469,6 +469,7 @@ const COLLECTION_PLACEHOLDER: FeaturedCollectionsLoaderData[0] = {
   id: "gid://shopify/Collection/1234567890",
   title: "Collection title",
   handle: "collection-handle",
+  onlineStoreUrl: null,
   description: "Collection description",
   image: {
     id: "gid://shopify/CollectionImage/1234567890",

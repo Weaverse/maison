@@ -1,15 +1,17 @@
+import { gql, type StorefrontApi } from "@shopify/hydrogen";
 import {
   type WeaverseComponentLoaderArgs,
   createSchema,
   type WeaverseCollection,
 } from "@weaverse/hydrogen/react-router";
-import type { CollectionsByIdsQuery } from "storefront-api.generated";
 import { backgroundInputs } from "~/components/background-image";
 import type { SectionProps } from "~/components/section";
 import { layoutInputs, Section } from "~/components/section";
 import { useAnimation } from "~/hooks/use-animation";
 import { COLLECTION_PRODUCT_COUNT_LIMIT } from "~/utils/const";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { hasField, unwrapStorefront } from "~/utils/storefront";
 interface FeaturedCollectionsData {
   collections: WeaverseCollection[];
   collectionsToShow: number;
@@ -37,7 +39,7 @@ export default function FeaturedCollections(props: FeaturedCollectionsProps) {
   );
 }
 
-const COLLECTIONS_QUERY = `#graphql
+const COLLECTIONS_QUERY = gql(`
   query collectionsByIds(
     $country: CountryCode
     $language: LanguageCode
@@ -66,7 +68,7 @@ const COLLECTIONS_QUERY = `#graphql
       }
     }
   }
-` as const;
+`);
 
 export type FeaturedCollectionsLoaderData = Awaited<ReturnType<typeof loader>>;
 
@@ -74,23 +76,21 @@ export const loader = async ({
   data,
   weaverse,
 }: WeaverseComponentLoaderArgs<FeaturedCollectionsData>) => {
-  const { language, country } = weaverse.storefront.i18n;
   const ids = data.collections?.map(
     (collection) => `gid://shopify/Collection/${collection.id}`,
   );
   if (ids?.length) {
-    const { nodes } = await weaverse.storefront.query<CollectionsByIdsQuery>(
-      COLLECTIONS_QUERY,
-      {
+    const { nodes } = await weaverse.storefront
+      .graphql(COLLECTIONS_QUERY, {
         variables: {
-          country,
-          language,
           ids,
           productCountLimit: COLLECTION_PRODUCT_COUNT_LIMIT,
         },
-      },
-    );
-    return nodes.filter(Boolean);
+        cache: CACHE_DEFAULT,
+      })
+      .then(unwrapStorefront);
+    // `nodes(ids:)` answers with any node type; keep the collections.
+    return nodes.filter((node) => hasField(node, "products"));
   }
   return [];
 };
@@ -171,3 +171,8 @@ export const schema = createSchema({
     ],
   },
 });
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type CollectionsByIdsQuery = StorefrontApi.ResultOf<
+  typeof COLLECTIONS_QUERY
+>;

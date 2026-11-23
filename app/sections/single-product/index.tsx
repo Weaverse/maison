@@ -8,7 +8,6 @@ import {
   useTranslation,
   type WeaverseProduct,
 } from "@weaverse/hydrogen/react-router";
-import type { ProductQuery } from "storefront-api.generated";
 import { backgroundInputs } from "~/components/background-image";
 import { Button } from "~/components/button";
 import { Image } from "~/components/image";
@@ -23,6 +22,8 @@ import { PRODUCT_QUERY } from "~/graphql/queries";
 import { useAnimation } from "~/hooks/use-animation";
 import JudgemeStarsRating from "../main-product/judgeme-stars-rating";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { unwrapStorefront } from "~/utils/storefront";
 interface SingleProductData {
   productsCount: number;
   product: WeaverseProduct;
@@ -204,17 +205,15 @@ export const loader = async (
     return null;
   }
   const productHandle = data.product.handle;
-  const { product, shop } = await storefront.query<ProductQuery>(
-    PRODUCT_QUERY,
-    {
+  const { product, shop } = await storefront
+    .graphql(PRODUCT_QUERY, {
       variables: {
         handle: productHandle,
         selectedOptions: [],
-        language: storefront.i18n.language,
-        country: storefront.i18n.country,
       },
-    },
-  );
+      cache: CACHE_DEFAULT,
+    })
+    .then(unwrapStorefront);
 
   return {
     product,

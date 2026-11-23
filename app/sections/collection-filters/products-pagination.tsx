@@ -10,10 +10,8 @@ import {
   useNavigate,
   useSearchParams,
 } from "react-router";
-import type {
-  CollectionQuery,
-  ProductCardFragment,
-} from "storefront-api.generated";
+import type { CollectionQuery } from "~/routes/($locale).collections.$collectionHandle";
+import type { ProductCardFragment } from "~/graphql/fragments";
 import Link, { variants } from "~/components/link";
 import { ProductCard } from "~/components/product/product-card";
 import { cn } from "~/utils/cn";

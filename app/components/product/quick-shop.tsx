@@ -8,7 +8,7 @@ import {
 import clsx from "clsx";
 import { useEffect, useState } from "react";
 import { Await, useFetcher, useRouteLoaderData } from "react-router";
-import type { ProductQuery } from "storefront-api.generated";
+import type { ProductQuery } from "~/graphql/queries";
 import { Button } from "~/components/button";
 import { B2BPricingProvider } from "~/components/cart/b2b-cart-pricing";
 import { Link } from "~/components/link";

@@ -10,13 +10,14 @@ import {
   type WeaverseImage,
   type WeaverseProduct,
 } from "@weaverse/hydrogen/react-router";
-import type { ProductQuery } from "storefront-api.generated";
 import { Image } from "~/components/image";
 import { Link } from "~/components/link";
 import { PRODUCT_QUERY } from "~/graphql/queries";
 import { cn } from "~/utils/cn";
 import { isDiscounted } from "~/utils/product";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { unwrapStorefront } from "~/utils/storefront";
 interface ImageWithProductCardData {
   product?: WeaverseProduct;
   backgroundImage?: WeaverseImage | string;
@@ -197,17 +198,15 @@ export const loader = async (
     return null;
   }
 
-  const { product } = await weaverse.storefront.query<ProductQuery>(
-    PRODUCT_QUERY,
-    {
+  const { product } = await weaverse.storefront
+    .graphql(PRODUCT_QUERY, {
       variables: {
         handle: data.product.handle,
         selectedOptions: [],
-        language: weaverse.storefront.i18n.language,
-        country: weaverse.storefront.i18n.country,
       },
-    },
-  );
+      cache: CACHE_DEFAULT,
+    })
+    .then(unwrapStorefront);
 
   return { product };
 };

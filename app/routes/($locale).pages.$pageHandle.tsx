@@ -1,15 +1,16 @@
+import { gql, type StorefrontApi } from "@shopify/hydrogen";
 import type { SeoConfig } from "@shopify/hydrogen";
 import { getSeoMeta } from "@shopify/hydrogen";
 import type { RouteLoaderArgs } from "@weaverse/hydrogen/react-router";
 import type { MetaFunction } from "react-router";
-import type { PageDetailsQuery } from "storefront-api.generated";
 import invariant from "tiny-invariant";
 
-import { routeHeaders } from "~/utils/cache";
+import { CACHE_DEFAULT, routeHeaders } from "~/utils/cache";
 import { redirectIfHandleIsLocalized } from "~/utils/redirect";
 import { seoPayload } from "~/utils/seo.server";
 import { WeaverseContent } from "~/weaverse";
 
+import { unwrapStorefront } from "~/utils/storefront";
 export const headers = routeHeaders;
 
 export async function loader({ request, params, context }: RouteLoaderArgs) {
@@ -18,12 +19,14 @@ export async function loader({ request, params, context }: RouteLoaderArgs) {
 
   // Load page data and weaverseData in parallel
   const [{ page }, weaverseData] = await Promise.all([
-    storefront.query<PageDetailsQuery>(PAGE_QUERY, {
-      variables: {
-        handle: params.pageHandle,
-        language: storefront.i18n.language,
-      },
-    }),
+    storefront
+      .graphql(PAGE_QUERY, {
+        variables: {
+          handle: params.pageHandle,
+        },
+        cache: CACHE_DEFAULT,
+      })
+      .then(unwrapStorefront),
     context.weaverse.loadPage({
       type: "PAGE",
       handle: params.pageHandle,
@@ -55,7 +58,7 @@ export default function Page() {
   return <WeaverseContent />;
 }
 
-const PAGE_QUERY = `#graphql
+const PAGE_QUERY = gql(`
   query PageDetails(
     $country: CountryCode
     $language: LanguageCode
@@ -72,4 +75,7 @@ const PAGE_QUERY = `#graphql
       }
     }
   }
-`;
+`);
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type PageDetailsQuery = StorefrontApi.ResultOf<typeof PAGE_QUERY>;

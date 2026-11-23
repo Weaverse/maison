@@ -1,8 +1,8 @@
+import { gql, type StorefrontApi } from "@shopify/hydrogen";
 import type { ActionFunction, ActionFunctionArgs } from "react-router";
 import { data } from "react-router";
-import type { CustomerCreateMutation } from "storefront-api.generated";
 
-const CUSTOMER_CREATE = `#graphql
+const CUSTOMER_CREATE = gql(`
   mutation customerCreate($input: CustomerCreateInput!) {
     customerCreate(input: $input) {
       customer {
@@ -19,7 +19,7 @@ const CUSTOMER_CREATE = `#graphql
       }
     }
   }
-` as const;
+`);
 
 export const action: ActionFunction = async ({
   request,
@@ -27,12 +27,12 @@ export const action: ActionFunction = async ({
 }: ActionFunctionArgs) => {
   const formData = await request.formData();
   const email = formData.get("email") as string;
-  const { customerCreate, errors: queryErrors } =
-    await context.storefront.mutate<CustomerCreateMutation>(CUSTOMER_CREATE, {
-      variables: {
-        input: { email, password: "5hopify" },
-      },
+  // Read rather than unwrapped: GraphQL errors are answered to the form.
+  const { data: result, errors: queryErrors } =
+    await context.storefront.graphql(CUSTOMER_CREATE, {
+      variables: { input: { email, password: "5hopify" } },
     });
+  const customerCreate = result?.customerCreate;
 
   const customer = customerCreate?.customer;
   const customerUserErrors = customerCreate?.customerUserErrors;
@@ -77,3 +77,8 @@ export type CustomerApiPlayLoad = {
   errors?: any[];
   errorMessage?: string;
 };
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type CustomerCreateMutation = StorefrontApi.ResultOf<
+  typeof CUSTOMER_CREATE
+>;

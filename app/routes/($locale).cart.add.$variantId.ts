@@ -24,7 +24,7 @@ export async function loader({ params, context }: LoaderFunctionArgs) {
      */
     const cartId = result.cart.id;
     const headers = cart.setCartId(cartId);
-    headers.set("Location", prefixPathWithLocale("/cart", storefront.i18n));
+    headers.set("Location", prefixPathWithLocale("/cart", storefront.locale));
 
     const { cart: cartResult, errors, userErrors } = result;
 

@@ -6,7 +6,7 @@ import {
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
 import { useLoaderData } from "react-router";
-import type { CollectionsQuery } from "storefront-api.generated";
+import type { CollectionsQuery } from "~/routes/($locale).collections._index";
 import { variants } from "~/components/link";
 import type { ImageAspectRatio } from "~/types/image";
 import { cn } from "~/utils/cn";

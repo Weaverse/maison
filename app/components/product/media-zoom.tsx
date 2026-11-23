@@ -13,7 +13,7 @@ import type {
   Media_MediaImage_Fragment,
   Media_Video_Fragment,
   MediaFragment,
-} from "storefront-api.generated";
+} from "~/graphql/fragments";
 import { ArrowLeft, ArrowRight } from "~/components/icons";
 import { Image } from "~/components/image";
 import { ScrollArea } from "~/components/scroll-area";

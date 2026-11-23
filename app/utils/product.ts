@@ -1,6 +1,6 @@
+import { gql, type StorefrontApi } from "@shopify/hydrogen";
 import type { MappedProductOptions, Storefront } from "@shopify/hydrogen";
 import type { MoneyV2 } from "@shopify/hydrogen/storefront-api-types";
-import type { ProductRecommendationsQuery } from "storefront-api.generated";
 import invariant from "tiny-invariant";
 import { PRODUCT_CARD_FRAGMENT } from "~/graphql/fragments";
 import type { I18nLocale } from "~/types/locale";
@@ -54,7 +54,8 @@ export async function getRecommendedProducts(
   return { nodes: mergedProducts };
 }
 
-const RECOMMENDED_PRODUCTS_QUERY = `#graphql
+const RECOMMENDED_PRODUCTS_QUERY = gql(
+  `
   query productRecommendations(
     $buyer: BuyerInput
     $productId: ID!
@@ -72,8 +73,9 @@ const RECOMMENDED_PRODUCTS_QUERY = `#graphql
       }
     }
   }
-  ${PRODUCT_CARD_FRAGMENT}
-` as const;
+`,
+  [PRODUCT_CARD_FRAGMENT],
+);
 
 export function hasOnlyDefaultVariant(
   productOptions: MappedProductOptions[] = [],
@@ -87,3 +89,8 @@ export function hasOnlyDefaultVariant(
   }
   return false;
 }
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type ProductRecommendationsQuery = StorefrontApi.ResultOf<
+  typeof RECOMMENDED_PRODUCTS_QUERY
+>;

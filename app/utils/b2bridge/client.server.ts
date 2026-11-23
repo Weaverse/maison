@@ -1,4 +1,5 @@
-import { CacheShort } from "@shopify/hydrogen";
+import type { CachingStrategy } from "@shopify/hydrogen";
+import { CACHE_SHORT } from "~/utils/cache";
 import { matchGroups, ruleIdsForGroups } from "./buyer";
 import { normalizeGroup, normalizeRule } from "./normalize";
 import { overlaysForRule, pickRule } from "./pricing";
@@ -23,7 +24,7 @@ const REQUEST_TIMEOUT_MS = 3000;
 
 type FetchWithCache = <T>(
   url: string,
-  options?: RequestInit & { strategy?: ReturnType<typeof CacheShort> },
+  options?: RequestInit & { strategy?: CachingStrategy },
 ) => Promise<T>;
 
 export interface B2BridgeDeps {
@@ -113,7 +114,7 @@ async function get<T extends { success?: boolean; message?: string }>(
     // polling is the only way a merchant's edit reaches the storefront, and a
     // long TTL would make a price change look broken. Revisit once B2Bridge
     // states a rate limit — see the open questions in the epic.
-    strategy: CacheShort(),
+    strategy: CACHE_SHORT,
   });
 
   return assertOk(payload, what);

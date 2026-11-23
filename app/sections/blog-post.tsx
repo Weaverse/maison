@@ -14,7 +14,7 @@ import {
   PinterestShareButton,
   TwitterShareButton,
 } from "react-share";
-import type { ArticleQuery } from "storefront-api.generated";
+import type { ArticleQuery } from "~/routes/($locale).blogs.$blogHandle.$articleHandle";
 import { Image } from "~/components/image";
 import { layoutInputs, Section, type SectionProps } from "~/components/section";
 import type { RootLoader } from "~/root";

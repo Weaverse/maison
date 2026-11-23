@@ -1,8 +1,6 @@
 import { getProductOptions } from "@shopify/hydrogen";
-import type {
-  ProductQuery,
-  ProductVariantFragment,
-} from "storefront-api.generated";
+import type { ProductQuery } from "~/graphql/queries";
+import type { ProductVariantFragment } from "~/graphql/fragments";
 import { ProductOptionValues } from "~/components/product/product-option-values";
 import { hasOnlyDefaultVariant } from "~/utils/product";
 

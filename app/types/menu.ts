@@ -2,7 +2,7 @@ import type {
   ChildMenuItemFragment,
   MenuFragment,
   ParentMenuItemFragment,
-} from "storefront-api.generated";
+} from "~/utils/root.server";
 
 type EnhancedMenuItemProps = {
   to: string;

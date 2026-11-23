@@ -11,10 +11,11 @@ import {
   type WeaverseProduct,
 } from "@weaverse/hydrogen/react-router";
 import type { CSSProperties } from "react";
-import type { ProductQuery } from "storefront-api.generated";
 import { PRODUCT_QUERY } from "~/graphql/queries";
 import { ProductPopup } from "./product-popup";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { unwrapStorefront } from "~/utils/storefront";
 export interface HotspotsItemData {
   icon: "circle" | "plus" | "bag" | "tag";
   iconSize: number;
@@ -105,14 +106,15 @@ export const loader = async (
     return null;
   }
   const productHandle = data.product.handle;
-  const { product } = await storefront.query<ProductQuery>(PRODUCT_QUERY, {
-    variables: {
-      handle: productHandle,
-      selectedOptions: [],
-      language: storefront.i18n.language,
-      country: storefront.i18n.country,
-    },
-  });
+  const { product } = await storefront
+    .graphql(PRODUCT_QUERY, {
+      variables: {
+        handle: productHandle,
+        selectedOptions: [],
+      },
+      cache: CACHE_DEFAULT,
+    })
+    .then(unwrapStorefront);
 
   return { product };
 };

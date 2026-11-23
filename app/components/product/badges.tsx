@@ -3,10 +3,8 @@ import type { MoneyV2 } from "@shopify/hydrogen/storefront-api-types";
 import { useThemeSettings } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { colord } from "colord";
-import type {
-  ProductQuery,
-  ProductVariantFragment,
-} from "storefront-api.generated";
+import type { ProductQuery } from "~/graphql/queries";
+import type { ProductVariantFragment } from "~/graphql/fragments";
 import { cn } from "~/utils/cn";
 
 function Badge({
