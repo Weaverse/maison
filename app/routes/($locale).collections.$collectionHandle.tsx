@@ -1,8 +1,6 @@
 import {
   Analytics,
   flattenConnection,
-  getPaginationVariables,
-  getSeoMeta,
   gql,
   type StorefrontApi,
 } from "@shopify/hydrogen";
@@ -26,6 +24,8 @@ import { redirectIfHandleIsLocalized } from "~/utils/redirect";
 import { seoPayload } from "~/utils/seo.server";
 import { unwrapStorefront } from "~/utils/storefront";
 import { WeaverseContent } from "~/weaverse";
+import { getSeoMeta } from "~/utils/seo-meta";
+import { getPaginationVariables } from "~/utils/pagination";
 
 export const headers = routeHeaders;
 
@@ -91,8 +91,9 @@ export async function loader({ params, request, context }: LoaderFunctionArgs) {
     if (paginationVariables.startCursor || paginationVariables.endCursor) {
       // remove the cursor from the url
       const url = new URL(request.url);
-      url.searchParams.delete("cursor");
-      url.searchParams.delete("direction");
+      for (const param of ["after", "before", "cursor", "direction"]) {
+        url.searchParams.delete(param);
+      }
       throw redirect(url.toString());
     }
     throw new Response("collection", { status: 404 });

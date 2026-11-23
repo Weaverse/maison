@@ -1,8 +1,8 @@
-import { Money, useMoney } from "@shopify/hydrogen";
 import type { MoneyV2 } from "@shopify/hydrogen/storefront-api-types";
 import type { ProductVariantFragment } from "~/graphql/fragments";
 import { cn } from "~/utils/cn";
 import { isDiscounted } from "~/utils/product";
+import { Money, useMoney } from "~/components/money";
 
 function CompareAtPrice({
   data,

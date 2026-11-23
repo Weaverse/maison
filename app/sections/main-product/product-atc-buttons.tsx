@@ -1,6 +1,5 @@
 import {
   getAdjacentAndFirstAvailableVariants,
-  ShopPayButton,
   useOptimisticVariant,
 } from "@shopify/hydrogen";
 import {
@@ -14,6 +13,7 @@ import { SellingPlanSelector } from "~/components/product/selling-plan-selector"
 import type { loader as productRouteLoader } from "~/routes/($locale).products.$productHandle";
 import { isCombinedListing } from "~/utils/combined-listings";
 import { useProductQtyStore } from "./product-quantity-selector";
+import { ShopPayButton } from "@shopify/hydrogen/react";
 
 interface ProductATCButtonsProps extends WeaverseComponentProps {
   ref: React.Ref<HTMLDivElement>;

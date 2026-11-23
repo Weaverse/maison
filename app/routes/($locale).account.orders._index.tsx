@@ -1,9 +1,4 @@
-import {
-  flattenConnection,
-  getPaginationVariables,
-  Money,
-  Pagination,
-} from "@shopify/hydrogen";
+import { flattenConnection } from "@shopify/hydrogen";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
 import type {
   CustomerOrdersFragment,
@@ -12,6 +7,9 @@ import type {
 import type * as React from "react";
 import type { LoaderFunctionArgs } from "react-router";
 import { Link, type MetaFunction, useLoaderData } from "react-router";
+import { Money } from "~/components/money";
+import { Pagination } from "~/components/pagination";
+import { getPaginationVariables } from "~/utils/pagination";
 
 // https://shopify.dev/docs/api/customer/latest/objects/Order
 const ORDER_ITEM_FRAGMENT = `#graphql

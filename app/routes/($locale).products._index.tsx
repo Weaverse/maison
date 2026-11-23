@@ -1,6 +1,4 @@
 import { gql, type StorefrontApi } from "@shopify/hydrogen";
-import type { SeoConfig } from "@shopify/hydrogen";
-import { getPaginationVariables, getSeoMeta } from "@shopify/hydrogen";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import invariant from "tiny-invariant";
 import { PRODUCT_CARD_FRAGMENT } from "~/graphql/fragments";
@@ -11,6 +9,8 @@ import { seoPayload } from "~/utils/seo.server";
 import { WeaverseContent } from "~/weaverse";
 
 import { unwrapStorefront } from "~/utils/storefront";
+import { type SeoConfig, getSeoMeta } from "~/utils/seo-meta";
+import { getPaginationVariables } from "~/utils/pagination";
 export const headers = routeHeaders;
 
 export async function loader({

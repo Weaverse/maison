@@ -1,6 +1,5 @@
 import { gql, type StorefrontApi } from "@shopify/hydrogen";
-import type { SeoConfig } from "@shopify/hydrogen";
-import { AnalyticsPageType, getSeoMeta } from "@shopify/hydrogen";
+import { AnalyticsPageType } from "@shopify/hydrogen";
 import {
   getWeaverseSeoMeta,
   type PageType,
@@ -11,6 +10,7 @@ import { seoPayload } from "~/utils/seo.server";
 import { validateWeaverseData, WeaverseContent } from "~/weaverse";
 
 import { unwrapStorefront } from "~/utils/storefront";
+import { type SeoConfig, getSeoMeta } from "~/utils/seo-meta";
 export const headers = routeHeaders;
 
 export async function loader(args: LoaderFunctionArgs) {

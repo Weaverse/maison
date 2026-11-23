@@ -1,4 +1,4 @@
-import { Image } from "@shopify/hydrogen";
+import { ShopifyImage } from "~/components/shopify-image";
 import type {
   InspectorGroup,
   WeaverseImage,
@@ -54,7 +54,7 @@ export function BackgroundImage(props: BackgroundImageProps) {
         ? { url: backgroundImage, altText: "Section background" }
         : backgroundImage;
     return (
-      <Image
+      <ShopifyImage
         className={variants({
           backgroundFit,
           backgroundPosition,

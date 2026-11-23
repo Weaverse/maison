@@ -1,5 +1,5 @@
 import { CircleNotchIcon, TagIcon, XIcon } from "@phosphor-icons/react";
-import { CartForm, Money, type OptimisticCart } from "@shopify/hydrogen";
+import { CartForm, type OptimisticCart } from "@shopify/hydrogen";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
 import { useEffect, useState } from "react";
 import { useFetcher } from "react-router";
@@ -8,6 +8,7 @@ import { Banner } from "~/components/banner";
 import { Button } from "~/components/button";
 import { usePrefixPathWithLocale } from "~/hooks/use-prefix-path-with-locale";
 import { getCartDiscounts, getDiscountAmount } from "~/utils/cart-discounts";
+import { Money } from "~/components/money";
 
 /**
  * Promo code card shown under the order summary on the cart page. The drawer

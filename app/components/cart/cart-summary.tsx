@@ -5,7 +5,7 @@ import {
   XIcon,
 } from "@phosphor-icons/react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { CartForm, Money, type OptimisticCart } from "@shopify/hydrogen";
+import { CartForm, type OptimisticCart } from "@shopify/hydrogen";
 import type { CurrencyCode } from "@shopify/hydrogen/storefront-api-types";
 import {
   useThemeSettings,
@@ -26,6 +26,7 @@ import {
   GiftCardDialog,
   NoteDialog,
 } from "./cart-summary-actions";
+import { Money } from "~/components/money";
 
 type Layouts = "page" | "drawer";
 

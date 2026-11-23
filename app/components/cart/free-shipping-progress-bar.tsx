@@ -1,4 +1,3 @@
-import { Money } from "@shopify/hydrogen";
 import type {
   CartCost,
   CurrencyCode,
@@ -9,6 +8,7 @@ import {
 } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { useB2BPricing } from "~/components/cart/b2b-cart-pricing";
+import { Money } from "~/components/money";
 
 interface FreeShippingProgressBarProps {
   cost: CartCost;

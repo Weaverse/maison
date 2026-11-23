@@ -1,4 +1,3 @@
-import { Pagination } from "@shopify/hydrogen";
 import { createSchema } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { useLoaderData } from "react-router";
@@ -8,6 +7,7 @@ import { variants } from "~/components/link";
 import { ProductCard } from "~/components/product/product-card";
 import { layoutInputs, Section, type SectionProps } from "~/components/section";
 import { cn } from "~/utils/cn";
+import { Pagination } from "~/components/pagination";
 
 interface AllProductsProps extends SectionProps {
   ref: React.Ref<HTMLElement>;

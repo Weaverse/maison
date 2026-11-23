@@ -1,7 +1,5 @@
 import { gql, type StorefrontApi } from "@shopify/hydrogen";
 import { FileTextIcon } from "@phosphor-icons/react";
-import type { SeoConfig } from "@shopify/hydrogen";
-import { getSeoMeta } from "@shopify/hydrogen";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { useLoaderData } from "react-router";
@@ -13,6 +11,7 @@ import { CACHE_DEFAULT, routeHeaders } from "~/utils/cache";
 import { seoPayload } from "~/utils/seo.server";
 
 import { unwrapStorefront } from "~/utils/storefront";
+import { type SeoConfig, getSeoMeta } from "~/utils/seo-meta";
 export const headers = routeHeaders;
 
 type NonNullableFields<T> = {

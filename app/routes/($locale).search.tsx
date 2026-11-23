@@ -6,14 +6,7 @@ import {
 } from "@phosphor-icons/react";
 import * as Accordion from "@radix-ui/react-accordion";
 import * as Dialog from "@radix-ui/react-dialog";
-import {
-  Analytics,
-  getPaginationVariables,
-  getSeoMeta,
-  Pagination,
-  gql,
-  type StorefrontApi,
-} from "@shopify/hydrogen";
+import { Analytics, gql, type StorefrontApi } from "@shopify/hydrogen";
 import type {
   Filter,
   ProductFilter,
@@ -54,6 +47,9 @@ import {
 
 import { CACHE_DEFAULT } from "~/utils/cache";
 import { hasField, unwrapStorefront } from "~/utils/storefront";
+import { getSeoMeta } from "~/utils/seo-meta";
+import { Pagination } from "~/components/pagination";
+import { getPaginationVariables } from "~/utils/pagination";
 export async function loader({
   request,
   context: { storefront, customerAccount },

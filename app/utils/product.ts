@@ -1,11 +1,13 @@
 import { gql, type StorefrontApi } from "@shopify/hydrogen";
-import type { MappedProductOptions, Storefront } from "@shopify/hydrogen";
+import type { MappedProductOptions } from "@shopify/hydrogen";
+import type { Storefront } from "~/.server/storefront";
 import type { MoneyV2 } from "@shopify/hydrogen/storefront-api-types";
 import invariant from "tiny-invariant";
 import { PRODUCT_CARD_FRAGMENT } from "~/graphql/fragments";
-import type { I18nLocale } from "~/types/locale";
 import { maybeFilterOutCombinedListingsQuery } from "~/utils/combined-listings";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { unwrapStorefront } from "~/utils/storefront";
 export function isNewArrival(date: string, daysOld = 30) {
   return (
     new Date(date).valueOf() >
@@ -21,21 +23,21 @@ export function isDiscounted(price: MoneyV2, compareAtPrice: MoneyV2) {
 }
 
 export async function getRecommendedProducts(
-  storefront: Storefront<I18nLocale>,
+  storefront: Storefront,
   productId: string,
   buyerVariables: { buyer?: any } = {},
 ) {
-  const products = await storefront.query<ProductRecommendationsQuery>(
-    RECOMMENDED_PRODUCTS_QUERY,
-    {
+  const products = await storefront
+    .graphql(RECOMMENDED_PRODUCTS_QUERY, {
       variables: {
         productId,
         count: 12,
         query: maybeFilterOutCombinedListingsQuery,
         ...buyerVariables,
       },
-    },
-  );
+      cache: CACHE_DEFAULT,
+    })
+    .then(unwrapStorefront);
 
   invariant(products, "No data returned from Shopify API");
 

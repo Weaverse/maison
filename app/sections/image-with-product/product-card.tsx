@@ -1,5 +1,4 @@
 import { TagIcon } from "@phosphor-icons/react";
-import { Money } from "@shopify/hydrogen";
 import type { MoneyV2 } from "@shopify/hydrogen/storefront-api-types";
 import {
   type WeaverseComponentLoaderArgs,
@@ -18,6 +17,7 @@ import { isDiscounted } from "~/utils/product";
 
 import { CACHE_DEFAULT } from "~/utils/cache";
 import { unwrapStorefront } from "~/utils/storefront";
+import { Money } from "~/components/money";
 interface ImageWithProductCardData {
   product?: WeaverseProduct;
   backgroundImage?: WeaverseImage | string;

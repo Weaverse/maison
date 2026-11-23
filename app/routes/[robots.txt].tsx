@@ -1,8 +1,9 @@
-import { parseGid, gql } from "@shopify/hydrogen";
+import { gql } from "@shopify/hydrogen";
 import type { LoaderFunctionArgs } from "react-router";
 
 import { CACHE_DEFAULT } from "~/utils/cache";
 import { unwrapStorefront } from "~/utils/storefront";
+import { parseGid } from "~/utils/gid";
 export async function loader({ request, context }: LoaderFunctionArgs) {
   const url = new URL(request.url);
 

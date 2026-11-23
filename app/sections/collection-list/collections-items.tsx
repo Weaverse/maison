@@ -1,4 +1,3 @@
-import { Pagination } from "@shopify/hydrogen";
 import {
   createSchema,
   type WeaverseComponentProps,
@@ -12,6 +11,7 @@ import type { ImageAspectRatio } from "~/types/image";
 import { cn } from "~/utils/cn";
 import { getImageLoadingPriority } from "~/utils/image";
 import { CollectionCard } from "./collection-card";
+import { Pagination } from "~/components/pagination";
 
 const gridVariants = cva("grid w-full", {
   variants: {

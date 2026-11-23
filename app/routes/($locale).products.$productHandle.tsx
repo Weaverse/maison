@@ -1,7 +1,6 @@
 import {
   Analytics,
   getAdjacentAndFirstAvailableVariants,
-  getSeoMeta,
   useOptimisticVariant,
 } from "@shopify/hydrogen";
 import { getSelectedProductOptions } from "@weaverse/hydrogen/react-router";
@@ -32,6 +31,7 @@ import { seoPayload } from "~/utils/seo.server";
 import { WeaverseContent } from "~/weaverse";
 
 import { unwrapStorefront } from "~/utils/storefront";
+import { getSeoMeta } from "~/utils/seo-meta";
 export const headers = routeHeaders;
 
 export async function loadB2BCustomerData(args: LoaderFunctionArgs) {

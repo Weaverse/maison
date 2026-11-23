@@ -1,4 +1,4 @@
-import { Money, mapSelectedProductOptionToObject } from "@shopify/hydrogen";
+import { mapSelectedProductOptionToObject } from "@shopify/hydrogen";
 import type { MoneyV2 } from "@shopify/hydrogen/storefront-api-types";
 import {
   useThemeSettings,
@@ -29,6 +29,7 @@ import {
 import { ProductCardOptions } from "./product-card-options";
 import { QuickShopTrigger } from "./quick-shop";
 import { VariantPrices } from "./variant-prices";
+import { Money } from "~/components/money";
 
 export function ProductCard({
   product,

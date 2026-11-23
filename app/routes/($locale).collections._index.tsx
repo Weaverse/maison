@@ -1,6 +1,4 @@
 import { gql, type StorefrontApi } from "@shopify/hydrogen";
-import type { SeoConfig } from "@shopify/hydrogen";
-import { getPaginationVariables, getSeoMeta } from "@shopify/hydrogen";
 import type { RouteLoaderArgs } from "@weaverse/hydrogen/react-router";
 import type { MetaFunction } from "react-router";
 import { CACHE_DEFAULT, routeHeaders } from "~/utils/cache";
@@ -9,6 +7,8 @@ import { seoPayload } from "~/utils/seo.server";
 import { WeaverseContent } from "~/weaverse";
 
 import { unwrapStorefront } from "~/utils/storefront";
+import { type SeoConfig, getSeoMeta } from "~/utils/seo-meta";
+import { getPaginationVariables } from "~/utils/pagination";
 export const headers = routeHeaders;
 
 export const loader = async (args: RouteLoaderArgs) => {

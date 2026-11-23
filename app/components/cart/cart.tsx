@@ -7,7 +7,6 @@ import {
 } from "@phosphor-icons/react";
 import {
   CartForm,
-  Money,
   type OptimisticCart,
   OptimisticInput,
   useOptimisticCart,
@@ -58,6 +57,7 @@ import {
   type CheckoutResultTracker,
   checkoutResultForCart,
 } from "./checkout-result";
+import { Money } from "~/components/money";
 
 type CartLine = OptimisticCart<CartApiQueryFragment>["lines"]["nodes"][0];
 type Layouts = "page" | "drawer";

@@ -1,6 +1,5 @@
 import {
   getAdjacentAndFirstAvailableVariants,
-  Money,
   useOptimisticVariant,
 } from "@shopify/hydrogen";
 import {
@@ -12,6 +11,7 @@ import { useLoaderData, useSearchParams } from "react-router";
 import { VariantPrices } from "~/components/product/variant-prices";
 import type { loader as productRouteLoader } from "~/routes/($locale).products.$productHandle";
 import { isCombinedListing } from "~/utils/combined-listings";
+import { Money } from "~/components/money";
 
 interface ProductPricesProps extends WeaverseComponentProps {
   ref: React.Ref<HTMLDivElement>;

@@ -1,5 +1,5 @@
 import { ArrowLeft, CircleNotchIcon, TagIcon, X } from "@phosphor-icons/react";
-import { Image } from "@shopify/hydrogen";
+import { ShopifyImage } from "~/components/shopify-image";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
 import type { SubscriptionsContractsQueryQuery } from "customer-account-api.generated";
 import {
@@ -220,7 +220,7 @@ export default function AccountSubscriptions() {
                       <li key={line.id} className="flex items-start gap-3">
                         {line.image ? (
                           <div className="relative border border-line-subtle rounded shrink-0 overflow-hidden w-12 h-12">
-                            <Image
+                            <ShopifyImage
                               data={line.image}
                               className="w-full h-full object-cover"
                               sizes="48px"

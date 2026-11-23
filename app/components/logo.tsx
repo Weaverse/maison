@@ -1,4 +1,4 @@
-import { Image } from "@shopify/hydrogen";
+import { ShopifyImage } from "~/components/shopify-image";
 import { useThemeSettings } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { Link } from "~/components/link";
@@ -20,7 +20,7 @@ export function Logo() {
       >
         {logoData ? (
           <>
-            <Image
+            <ShopifyImage
               data={logoData}
               sizes="auto"
               className={clsx(
@@ -32,7 +32,7 @@ export function Logo() {
               style={{ width: "auto" }}
             />
             {transparentLogoData && (
-              <Image
+              <ShopifyImage
                 data={transparentLogoData}
                 sizes="auto"
                 className={clsx(

@@ -1,5 +1,5 @@
 import { CircleNotchIcon, TrashIcon } from "@phosphor-icons/react";
-import { CartForm, Money, useOptimisticCart } from "@shopify/hydrogen";
+import { CartForm, useOptimisticCart } from "@shopify/hydrogen";
 import type { CurrencyCode } from "@shopify/hydrogen/storefront-api-types";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
 import { type FetcherWithComponents, useFetcher } from "react-router";
@@ -16,6 +16,7 @@ import { useSelectedLocale } from "~/hooks/use-locale";
 import { usePrefixPathWithLocale } from "~/hooks/use-prefix-path-with-locale";
 import { desktopVariantGrid } from "~/sections/variant-list/grid";
 import { cn } from "~/utils/cn";
+import { Money } from "~/components/money";
 
 type SubtotalProps = {
   cart: any;

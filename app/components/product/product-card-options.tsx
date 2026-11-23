@@ -1,4 +1,4 @@
-import { Image } from "@shopify/hydrogen";
+import { ShopifyImage } from "~/components/shopify-image";
 import { useThemeSettings } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import type {
@@ -65,7 +65,7 @@ export function ProductCardOptions({
                     }}
                   >
                     {swatch?.image?.previewImage ? (
-                      <Image
+                      <ShopifyImage
                         data={swatch.image.previewImage}
                         className="h-full w-full rounded-full object-cover object-center"
                         width={200}

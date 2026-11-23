@@ -3,13 +3,12 @@ import {
   type CartUpdatePayload,
   type PageViewPayload,
   type ProductViewPayload,
-  Script,
   useAnalytics,
-  useNonce,
 } from "@shopify/hydrogen";
 import { useEffect } from "react";
 import { useRouteLoaderData } from "react-router";
 import type { RootLoader } from "~/root";
+import { useNonce } from "~/utils/nonce";
 
 export function CustomAnalytics() {
   const { subscribe, canTrack } = useAnalytics();
@@ -110,7 +109,11 @@ export function CustomAnalytics() {
       />
 
       {/* Load GTM script */}
-      <Script async src={`https://www.googletagmanager.com/gtm.js?id=${id}`} />
+      <script
+        async
+        nonce={nonce}
+        src={`https://www.googletagmanager.com/gtm.js?id=${id}`}
+      />
     </>
   );
 }

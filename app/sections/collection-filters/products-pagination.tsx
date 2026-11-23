@@ -1,5 +1,4 @@
 import { FunnelXIcon, XIcon } from "@phosphor-icons/react";
-import { Pagination } from "@shopify/hydrogen";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { useEffect } from "react";
@@ -20,6 +19,7 @@ import {
   isCombinedListing,
 } from "~/utils/combined-listings";
 import { type AppliedFilter, getAppliedFilterLink } from "~/utils/filter";
+import { Pagination } from "~/components/pagination";
 
 export function ProductsPagination({
   gridSizeDesktop: desktopCols = 3,

@@ -1,5 +1,4 @@
 import { ArrowLeftIcon, TagIcon } from "@phosphor-icons/react";
-import { Money } from "@shopify/hydrogen";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { useLoaderData } from "react-router";
@@ -8,6 +7,7 @@ import { Link } from "~/components/link";
 import { Section } from "~/components/section";
 import type { loader as orderDetailsLoader } from "~/routes/($locale).account.orders.$id";
 import { ORDER_STATUS } from "./orders";
+import { Money } from "~/components/money";
 
 export function OrderDetails() {
   const { t } = useTranslation();

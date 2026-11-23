@@ -1,8 +1,8 @@
-import { Money } from "@shopify/hydrogen";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { useLocation, useNavigate } from "react-router";
 import type { SellingPlanGroupFragment } from "~/graphql/fragments";
+import { Money } from "~/components/money";
 
 interface SellingPlanSelectorProps {
   sellingPlanGroups: {

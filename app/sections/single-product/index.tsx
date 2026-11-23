@@ -1,4 +1,3 @@
-import { Money } from "@shopify/hydrogen";
 import type { ProductVariantComponent } from "@shopify/hydrogen/storefront-api-types";
 import {
   type WeaverseComponentLoaderArgs,
@@ -24,6 +23,7 @@ import JudgemeStarsRating from "../main-product/judgeme-stars-rating";
 
 import { CACHE_DEFAULT } from "~/utils/cache";
 import { unwrapStorefront } from "~/utils/storefront";
+import { Money } from "~/components/money";
 interface SingleProductData {
   productsCount: number;
   product: WeaverseProduct;

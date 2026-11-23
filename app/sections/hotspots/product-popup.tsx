@@ -1,4 +1,3 @@
-import { Money } from "@shopify/hydrogen";
 import type { MediaImage } from "@shopify/hydrogen/storefront-api-types";
 import { IMAGES_PLACEHOLDERS } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
@@ -7,6 +6,7 @@ import type { ProductQuery } from "~/graphql/queries";
 import { Image } from "~/components/image";
 import { Link } from "~/components/link";
 import type { HotspotsItemData } from "./item";
+import { Money } from "~/components/money";
 
 interface ProductPopupProps extends Omit<
   HotspotsItemData,

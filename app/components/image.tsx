@@ -1,7 +1,7 @@
-import { Image as HydrogenImage } from "@shopify/hydrogen";
 import type { Image as ImageType } from "@shopify/hydrogen/storefront-api-types";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
+import { ShopifyImage } from "~/components/shopify-image";
 import { cn } from "~/utils/cn";
 
 type Crop = "center" | "top" | "bottom" | "left" | "right";
@@ -36,7 +36,7 @@ const imageLoadedCache = new Set();
 
 export function Image({ ref, className, onLoad, ...rest }: ImageProps) {
   /**
-   * Use useRef for HydrogenImage, so we can access the HydrogenImage's ref
+   * Use useRef for ShopifyImage, so we can access the ShopifyImage's ref
    * even when using ref prop for the outer div
    */
   const hydrogenImageRef = useRef<HTMLImageElement>(null);
@@ -59,7 +59,7 @@ export function Image({ ref, className, onLoad, ...rest }: ImageProps) {
         className,
       )}
     >
-      <HydrogenImage
+      <ShopifyImage
         ref={hydrogenImageRef}
         className={cn(
           "[transition:filter_500ms_cubic-bezier(.4,0,.2,1)]",

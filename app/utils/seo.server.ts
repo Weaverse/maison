@@ -1,4 +1,3 @@
-import type { SeoConfig } from "@shopify/hydrogen";
 import type {
   Article,
   Blog,
@@ -11,6 +10,7 @@ import type {
 import type { BreadcrumbList, CollectionPage, Offer } from "schema-dts";
 import type { ProductQuery } from "~/graphql/queries";
 import type { ShopFragment } from "~/utils/root.server";
+import { type SeoConfig } from "~/utils/seo-meta";
 
 function root({
   shop,

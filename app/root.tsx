@@ -6,8 +6,7 @@ import "@fontsource/montserrat/700.css";
 // Heading typeface — ships a single 400 weight
 import "@fontsource/belleza/400.css";
 import { TooltipProvider } from "@radix-ui/react-tooltip";
-import type { SeoConfig } from "@shopify/hydrogen";
-import { Analytics, getSeoMeta, useNonce } from "@shopify/hydrogen";
+import { Analytics } from "@shopify/hydrogen";
 import {
   useThemeSettings,
   useTranslation,
@@ -42,6 +41,8 @@ import styles from "./styles/app.css?url";
 import { DEFAULT_LOCALE } from "./utils/const";
 import { loadCriticalData, loadDeferredData } from "./utils/root.server";
 import { GlobalStyle } from "./weaverse/style";
+import { type SeoConfig, getSeoMeta } from "~/utils/seo-meta";
+import { useNonce } from "~/utils/nonce";
 
 export type RootLoader = typeof loader;
 

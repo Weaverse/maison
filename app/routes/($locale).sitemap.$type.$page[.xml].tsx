@@ -1,10 +1,11 @@
-import { getSitemap, gql } from "@shopify/hydrogen";
+import { gql } from "@shopify/hydrogen";
 import type { LoaderFunctionArgs } from "react-router";
 import { DEFAULT_LOCALE } from "~/utils/const";
 import { intlLocale } from "~/utils/locale";
 
 import { CACHE_DEFAULT } from "~/utils/cache";
 import { unwrapStorefront } from "~/utils/storefront";
+import { getSitemap } from "~/.server/sitemap";
 // Match Shopify's own sitemap pagination so the page numbers in the index
 // (`sitemap/articles/1.xml`, `.../2.xml`, …) keep meaning the same thing.
 const ARTICLES_PER_SITEMAP_PAGE = 250;

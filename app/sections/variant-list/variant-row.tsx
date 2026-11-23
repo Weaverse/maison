@@ -6,7 +6,6 @@ import {
 } from "@phosphor-icons/react";
 import {
   CartForm,
-  Money,
   type OptimisticCart,
   useOptimisticCart,
 } from "@shopify/hydrogen";
@@ -41,6 +40,7 @@ import {
   calculateSellingPlanPrice,
   getSellingPlanById,
 } from "~/utils/selling-plan-utils";
+import { Money } from "~/components/money";
 
 const CLICK_DEBOUNCE_MS = 300;
 
