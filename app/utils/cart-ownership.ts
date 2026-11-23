@@ -208,22 +208,41 @@ function cartGid(token: string) {
 }
 
 /**
+ * The cart the browser holds: the `cart` cookie, as a cart GID.
+ *
+ * Ownership is decided on the cookie alone. Hydrogen's `getCartId()` prefers
+ * a `?cartId=` search parameter, but a URL is not the shopper's cart: judged
+ * against the signed marker, a link carrying some other cart id would read as
+ * a cart held by the wrong customer and give up the one the shopper really
+ * has. The parameter is never let through either (`requestWithCartId`).
+ */
+export function cookieCartId(request: Request): string | undefined {
+  const url = new URL(request.url);
+  if (!url.searchParams.has("cartId")) {
+    return getCartId(request) ?? undefined;
+  }
+  url.searchParams.delete("cartId");
+  return getCartId(new Request(url, { headers: request.headers })) ?? undefined;
+}
+
+/**
  * The request as the cart may see it: carrying `cartId` and nothing else.
  *
  * Hydrogen's handlers read the cart from the `cartId` search parameter first
- * and the `cart` cookie second (`getCartId`), so both are rewritten: the
- * parameter is dropped and the cookie holds `cartId`, or is removed when the
- * request may use no cart at all. The request is returned unchanged when it
- * already carries exactly that cart.
+ * and the `cart` cookie second (`getCartId`). The parameter is always
+ * dropped, since ownership is decided on the cookie (`cookieCartId`), and the
+ * cookie holds `cartId`, or is removed when the request may use no cart at
+ * all. The request is returned unchanged when it already carries exactly
+ * that cart and no parameter.
  */
 export function requestWithCartId(
   request: Request,
   cartId: string | undefined,
 ) {
-  if ((getCartId(request) ?? undefined) === cartId) {
+  const url = new URL(request.url);
+  if (!url.searchParams.has("cartId") && cookieCartId(request) === cartId) {
     return request;
   }
-  const url = new URL(request.url);
   url.searchParams.delete("cartId");
 
   const cookies = (request.headers.get("Cookie") ?? "")
@@ -268,4 +287,92 @@ export function cartCookieWrite(setCookies: readonly string[]) {
     write = { cartId: expired ? null : cartGid(token) };
   }
   return write;
+}
+
+/** What this request may do with the cart, decided before anything else runs. */
+/** A transient auth failure must not be mistaken for a signed-out customer. */
+export type CartCustomerSubject = string | null | undefined;
+
+export type CartOwnership = {
+  gate: CartGate;
+  /** Who the cart belongs to on this request (see `CartCustomerSubject`). */
+  customerSubject: CartCustomerSubject;
+  /** The cart this request may use, or `undefined` for none. */
+  cartId: string | undefined;
+  /**
+   * The shopper's identity could not be established, or a guest cart could
+   * not be handed over: no cart is read, and no cart may be created or
+   * changed. The cookie and marker are kept for the next request.
+   */
+  identityUnavailable: boolean;
+  /** The cart was given up: its cookie expires and its marker is gone. */
+  released: boolean;
+  /** `Set-Cookie` values the gate itself has to send (an adopted cart's id). */
+  cookies: string[];
+};
+
+/**
+ * Brings the response's cart cookie in line with the ownership decision, and
+ * the signed marker in line with the cart cookie.
+ *
+ * - A cart the response creates or switches to is recorded against this
+ *   request's customer, so the next request keeps it.
+ * - A cart cookie the response expires takes the marker with it.
+ * - A released cart's cookie expires, unless the response sets a new cart.
+ * - While the cart is withheld nothing may set a cart: `server.ts` refuses
+ *   cart writes before they reach Shopify, and a cart cookie that still turns
+ *   up here is dropped rather than bound to an identity nobody checked.
+ *
+ * Runs before the session is committed. Returns the response to send.
+ */
+export function finalizeCartCookies(
+  response: Response,
+  ownership: CartOwnership,
+  session: { set(key: string, value: unknown): void; unset(key: string): void },
+): Response {
+  const routeCookies = response.headers.getSetCookie();
+  const written = cartCookieWrite(routeCookies);
+  if (!(written || ownership.released || ownership.cookies.length)) {
+    return response;
+  }
+
+  let keptCookies = routeCookies;
+  if (written?.cartId) {
+    if (
+      ownership.identityUnavailable ||
+      ownership.customerSubject === undefined
+    ) {
+      console.error(
+        "[cart] dropped a cart cookie set while the cart identity was unavailable",
+      );
+      keptCookies = routeCookies.filter(
+        (cookie) => cartCookieWrite([cookie]) === undefined,
+      );
+    } else {
+      session.set(CART_OWNER_SESSION_KEY, {
+        cartId: written.cartId,
+        customerSubject: ownership.customerSubject,
+      } satisfies CartOwnerMarker);
+    }
+  } else if (written) {
+    session.unset(CART_OWNER_SESSION_KEY);
+  }
+
+  // A fresh response: some responses, such as `Response.redirect()`, have
+  // immutable headers.
+  const finalized = new Response(response.body, response);
+  finalized.headers.delete("Set-Cookie");
+  // The gate's own cookies go first, so a cart cookie the route set wins.
+  if (!written) {
+    if (ownership.released) {
+      finalized.headers.append("Set-Cookie", EXPIRED_CART_COOKIE);
+    }
+    for (const cookie of ownership.cookies) {
+      finalized.headers.append("Set-Cookie", cookie);
+    }
+  }
+  for (const cookie of keptCookies) {
+    finalized.headers.append("Set-Cookie", cookie);
+  }
+  return finalized;
 }

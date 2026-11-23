@@ -1,21 +1,18 @@
-import { createCartCookie, getCartId, gql } from "@shopify/hydrogen";
+import { createCartCookie, gql } from "@shopify/hydrogen";
 import type { CustomerAccount } from "~/.server/customer-account";
 import type { AppSession } from "~/.server/session";
 import type { Storefront } from "~/.server/storefront";
-import {
-  type CartCustomerSubject,
-  currentCartCustomerSubject,
-} from "~/utils/cart-owner.account";
+import { currentCartCustomerSubject } from "~/utils/cart-owner.account";
 import {
   type AdoptionOutcome,
   adoptionDisposition,
   adoptionOutcome,
   CART_OWNER_SESSION_KEY,
-  type CartGate,
+  type CartCustomerSubject,
   type CartOwnerMarker,
-  cartCookieWrite,
+  type CartOwnership,
   cartGate,
-  EXPIRED_CART_COOKIE,
+  cookieCartId,
 } from "~/utils/cart-ownership";
 
 const CART_ADOPT_MUTATION = gql(`
@@ -37,25 +34,6 @@ const CART_ADOPT_MUTATION = gql(`
     }
   }
 `);
-
-/** What this request may do with the cart, decided before anything else runs. */
-export type CartOwnership = {
-  gate: CartGate;
-  /** Who the cart belongs to on this request (see `CartCustomerSubject`). */
-  customerSubject: CartCustomerSubject;
-  /** The cart this request may use, or `undefined` for none. */
-  cartId: string | undefined;
-  /**
-   * The shopper's identity could not be established, or a guest cart could
-   * not be handed over: no cart is read, and no cart may be created or
-   * changed. The cookie and marker are kept for the next request.
-   */
-  identityUnavailable: boolean;
-  /** The cart was given up: its cookie expires and its marker is gone. */
-  released: boolean;
-  /** `Set-Cookie` values the gate itself has to send (an adopted cart's id). */
-  cookies: string[];
-};
 
 /**
  * Applies the theme's cart-ownership rules to a request (see `cartGate`).
@@ -90,7 +68,8 @@ export async function resolveCartOwnership({
   const ownership: CartOwnership = {
     gate: "none",
     customerSubject,
-    cartId: getCartId(request) ?? undefined,
+    // The cookie, never a `?cartId=` parameter (see `cookieCartId`).
+    cartId: cookieCartId(request),
     identityUnavailable: false,
     released: false,
     cookies: [],
@@ -174,70 +153,4 @@ export async function resolveCartOwnership({
   }
 
   return ownership;
-}
-
-/**
- * Brings the response's cart cookie in line with the ownership decision, and
- * the signed marker in line with the cart cookie.
- *
- * - A cart the response creates or switches to is recorded against this
- *   request's customer, so the next request keeps it.
- * - A cart cookie the response expires takes the marker with it.
- * - A released cart's cookie expires, unless the response sets a new cart.
- * - While the cart is withheld nothing may set a cart: `server.ts` refuses
- *   cart writes before they reach Shopify, and a cart cookie that still turns
- *   up here is dropped rather than bound to an identity nobody checked.
- *
- * Runs before the session is committed. Returns the response to send.
- */
-export function finalizeCartCookies(
-  response: Response,
-  ownership: CartOwnership,
-  session: AppSession,
-): Response {
-  const routeCookies = response.headers.getSetCookie();
-  const written = cartCookieWrite(routeCookies);
-  if (!(written || ownership.released || ownership.cookies.length)) {
-    return response;
-  }
-
-  let keptCookies = routeCookies;
-  if (written?.cartId) {
-    if (
-      ownership.identityUnavailable ||
-      ownership.customerSubject === undefined
-    ) {
-      console.error(
-        "[cart] dropped a cart cookie set while the cart identity was unavailable",
-      );
-      keptCookies = routeCookies.filter(
-        (cookie) => cartCookieWrite([cookie]) === undefined,
-      );
-    } else {
-      session.set(CART_OWNER_SESSION_KEY, {
-        cartId: written.cartId,
-        customerSubject: ownership.customerSubject,
-      } satisfies CartOwnerMarker);
-    }
-  } else if (written) {
-    session.unset(CART_OWNER_SESSION_KEY);
-  }
-
-  // A fresh response: some responses, such as `Response.redirect()`, have
-  // immutable headers.
-  const finalized = new Response(response.body, response);
-  finalized.headers.delete("Set-Cookie");
-  // The gate's own cookies go first, so a cart cookie the route set wins.
-  if (!written) {
-    if (ownership.released) {
-      finalized.headers.append("Set-Cookie", EXPIRED_CART_COOKIE);
-    }
-    for (const cookie of ownership.cookies) {
-      finalized.headers.append("Set-Cookie", cookie);
-    }
-  }
-  for (const cookie of keptCookies) {
-    finalized.headers.append("Set-Cookie", cookie);
-  }
-  return finalized;
 }

@@ -1,11 +1,15 @@
 import { handleShopifyRedirects, handleShopifyRoutes } from "@shopify/hydrogen";
 import { createRequestHandler, RouterContextProvider } from "react-router";
 import * as serverBuild from "virtual:react-router/server-build";
-import { finalizeCartCookies } from "~/.server/cart-ownership";
 import { type AppContext, createAppContext } from "~/.server/context";
 import { getCustomerAccountHandlers } from "~/.server/customer-account";
-import { refuseCartWrite, requestWithCartId } from "~/utils/cart-ownership";
+import {
+  finalizeCartCookies,
+  refuseCartWrite,
+  requestWithCartId,
+} from "~/utils/cart-ownership";
 import { getCanonicalLocaleRedirect, stripLocalePrefix } from "~/utils/locale";
+import { keepCookieResponsesPrivate } from "~/utils/response-privacy";
 import { routeTemplates } from "~/utils/route-templates";
 
 /** A cart permalink: `/cart/41007289663544:1,41007289696312:2`. */
@@ -63,15 +67,14 @@ export default {
         response: Response,
         { applyShopifyHeaders = true } = {},
       ) {
-        const cookiesBefore = response.headers.getSetCookie().length;
         const finalized = finalizeCartCookies(response, cartOwnership, session);
         await commitSession(finalized, appContext);
         if (applyShopifyHeaders) {
           requestContext.applyResponseHeaders(finalized.headers);
-        } else if (finalized.headers.getSetCookie().length !== cookiesBefore) {
-          // Hydrogen set this response's cache headers before the cookies
-          // above were added; a response that sets cookies is never shared.
-          markPrivate(finalized.headers);
+        } else {
+          // Hydrogen set this response's cache headers before the cart and
+          // session cookies above were added.
+          keepCookieResponsesPrivate(finalized.headers);
         }
         return finalized;
       }
@@ -166,17 +169,6 @@ export default {
     }
   },
 };
-
-/** Keeps a response out of every shared cache. */
-function markPrivate(headers: Headers) {
-  headers.set("Cache-Control", "private, no-store");
-  headers.delete("Surrogate-Control");
-  for (const name of [...headers.keys()]) {
-    if (name.endsWith("-cache-control")) {
-      headers.delete(name);
-    }
-  }
-}
 
 /** Appends the session cookie when the request changed the session. */
 async function commitSession(response: Response, { session }: AppContext) {

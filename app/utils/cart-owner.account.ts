@@ -1,5 +1,4 @@
-/** A transient auth failure must not be mistaken for a signed-out customer. */
-export type CartCustomerSubject = string | null | undefined;
+import type { CartCustomerSubject } from "~/utils/cart-ownership";
 
 /**
  * The session key Hydrogen's customer session keeps its data under:

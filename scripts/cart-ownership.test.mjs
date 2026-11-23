@@ -8,10 +8,13 @@ import {
   cartAccess,
   cartCookieWrite,
   cartGate,
+  cookieCartId,
+  finalizeCartCookies,
   isCartWriteRequest,
   refuseCartWrite,
   requestWithCartId,
 } from "../app/utils/cart-ownership.ts";
+import { keepCookieResponsesPrivate } from "../app/utils/response-privacy.ts";
 
 function idToken(subject) {
   const payload = Buffer.from(JSON.stringify({ sub: subject })).toString(
@@ -385,4 +388,140 @@ test("the cart cookie a response writes is read the way the browser would", () =
     ]),
     { cartId: "gid://shopify/Cart/c2-token" },
   );
+});
+
+test("a ?cartId= link cannot cost the shopper their cart", () => {
+  // The shopper holds cart c1, recorded as theirs. A link points at another
+  // cart. Hydrogen's `getCartId()` would read the link's cart first.
+  const marker = {
+    cartId: "gid://shopify/Cart/c1-token",
+    customerSubject: null,
+  };
+  const linked = request(
+    `/products/snowboard?cartId=${encodeURIComponent("gid://shopify/Cart/other")}`,
+    { cookie: "cart=c1-token" },
+  );
+  assert.equal(getCartId(linked), "gid://shopify/Cart/other");
+
+  // Ownership is judged on the cookie, so the cart is kept, not reset.
+  const cartId = cookieCartId(linked);
+  assert.equal(cartId, "gid://shopify/Cart/c1-token");
+  assert.equal(cartGate({ customerSubject: null, cartId, marker }), "keep");
+
+  // And the link's cart never reaches Hydrogen or the routes.
+  const forwarded = requestWithCartId(linked, cartId);
+  assert.notEqual(forwarded, linked);
+  assert.equal(getCartId(forwarded), "gid://shopify/Cart/c1-token");
+  assert.equal(new URL(forwarded.url).searchParams.has("cartId"), false);
+  assert.equal(new URL(forwarded.url).pathname, "/products/snowboard");
+
+  // With no cookie, a link alone holds no cart: nothing to judge or reset.
+  const linkOnly = request(
+    `/checkout?cartId=${encodeURIComponent("gid://shopify/Cart/other")}`,
+  );
+  assert.equal(cookieCartId(linkOnly), undefined);
+  assert.equal(
+    cartGate({ customerSubject: null, cartId: undefined, marker }),
+    "none",
+  );
+  assert.equal(getCartId(requestWithCartId(linkOnly, undefined)), null);
+});
+
+function recordingSession() {
+  const writes = [];
+  return {
+    writes,
+    set: (key, value) => writes.push(["set", key, value]),
+    unset: (key) => writes.push(["unset", key]),
+  };
+}
+
+function ownership(overrides) {
+  return {
+    gate: "keep",
+    customerSubject: null,
+    cartId: undefined,
+    identityUnavailable: false,
+    released: false,
+    cookies: [],
+    ...overrides,
+  };
+}
+
+test("a Hydrogen response that ends up setting cookies is never shared", () => {
+  // A public, cacheable response from one of Hydrogen's handlers that also
+  // sets a cart cookie, on a request whose cart is withheld.
+  const response = new Response("ok", {
+    headers: [
+      ["Cache-Control", "public, max-age=60"],
+      ["Oxygen-Cache-Control", "public, max-age=3600"],
+      ["Surrogate-Control", "max-age=3600"],
+      ["Set-Cookie", "cart=c9-token; Path=/; Max-Age=1209600"],
+    ],
+  });
+  const sessionWrites = recordingSession();
+  const finalized = finalizeCartCookies(
+    response,
+    ownership({
+      gate: "withhold",
+      customerSubject: undefined,
+      identityUnavailable: true,
+    }),
+    sessionWrites,
+  );
+  // The cart cookie is dropped and nothing is recorded against nobody...
+  assert.deepEqual(finalized.headers.getSetCookie(), []);
+  assert.deepEqual(sessionWrites.writes, []);
+
+  // ...and the session cookie `server.ts` commits next takes its place: one
+  // cookie before, one after. Counting would call this unchanged.
+  finalized.headers.append("Set-Cookie", "session=abc; Path=/; HttpOnly");
+  assert.equal(
+    finalized.headers.getSetCookie().length,
+    response.headers.getSetCookie().length,
+  );
+
+  assert.equal(keepCookieResponsesPrivate(finalized.headers), true);
+  assert.equal(finalized.headers.get("Cache-Control"), "private, no-store");
+  assert.equal(finalized.headers.get("Oxygen-Cache-Control"), null);
+  assert.equal(finalized.headers.get("Surrogate-Control"), null);
+  assert.deepEqual(finalized.headers.getSetCookie(), [
+    "session=abc; Path=/; HttpOnly",
+  ]);
+
+  // A response without cookies keeps its cache headers.
+  const anonymous = new Headers({ "Cache-Control": "public, max-age=60" });
+  assert.equal(keepCookieResponsesPrivate(anonymous), false);
+  assert.equal(anonymous.get("Cache-Control"), "public, max-age=60");
+});
+
+test("a cart a response sets is recorded against the request's customer", () => {
+  const sessionWrites = recordingSession();
+  const finalized = finalizeCartCookies(
+    new Response(null, {
+      headers: { "Set-Cookie": "cart=c2-token; Path=/; Max-Age=1209600" },
+    }),
+    ownership({ customerSubject: "buyer-A" }),
+    sessionWrites,
+  );
+  assert.deepEqual(sessionWrites.writes, [
+    [
+      "set",
+      "cartOwner",
+      { cartId: "gid://shopify/Cart/c2-token", customerSubject: "buyer-A" },
+    ],
+  ]);
+  assert.deepEqual(finalized.headers.getSetCookie(), [
+    "cart=c2-token; Path=/; Max-Age=1209600",
+  ]);
+
+  // A released cart's cookie expires, unless the response sets a new cart.
+  const released = finalizeCartCookies(
+    new Response(null),
+    ownership({ gate: "reset", released: true }),
+    recordingSession(),
+  );
+  assert.deepEqual(released.headers.getSetCookie(), [
+    "cart=; Path=/; Max-Age=0; SameSite=Lax",
+  ]);
 });
