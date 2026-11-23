@@ -1,8 +1,10 @@
 import {
+  createCartCookie,
   createCartServerHandlers,
   createShopifyRouteHandler,
   getCartId,
   gql,
+  parseCartRequest,
   type ShopifyRouteHandlerContext,
   type ShopifyRouteHandlerResult,
 } from "@shopify/hydrogen";
@@ -16,6 +18,7 @@ import {
   safeRedirectPath,
 } from "~/utils/cart";
 import { SUPPORTED_LOCALES } from "~/utils/const";
+import { requestWithCartId } from "~/utils/cart-ownership";
 import { prefixPathWithLocale } from "~/utils/locale";
 
 /**
@@ -308,6 +311,100 @@ async function syncBeforeChange(
   };
 }
 
+const CART_CREATE_FOR_BUYER = gql(`
+  mutation ThemeCartCreateForBuyer(
+    $input: CartInput!
+    $country: CountryCode
+    $language: LanguageCode
+  ) @inContext(country: $country, language: $language) {
+    cartCreate(input: $input) {
+      cart {
+        id
+      }
+      userErrors {
+        code
+        field
+        message
+      }
+    }
+  }
+`);
+
+/** Whether the request is a cart add, read the way Hydrogen will read it. */
+async function isAddRequest(request: Request) {
+  try {
+    const { action } = await parseCartRequest(request.clone());
+    return action.intent === "add";
+  } catch {
+    // Hydrogen rejects it without touching a cart.
+    return false;
+  }
+}
+
+/**
+ * Creates an empty cart with the buyer on it: their access token, and their
+ * B2B company location or else the request's country. A refusal or no
+ * answer creates nothing and returns the error to send.
+ */
+async function createBuyerCart(
+  storefront: Storefront,
+  buyer: CartBuyer,
+): Promise<
+  | { outcome: "created"; cartId: string }
+  | { outcome: "failed"; result: ShopifyRouteHandlerResult }
+> {
+  const { customerAccessToken, companyLocationId } = buyer;
+  try {
+    const { data, errors } = await storefront.graphql(CART_CREATE_FOR_BUYER, {
+      variables: {
+        input: {
+          buyerIdentity: {
+            ...(companyLocationId
+              ? { companyLocationId }
+              : { countryCode: storefront.locale.country }),
+            ...(customerAccessToken ? { customerAccessToken } : {}),
+          },
+        },
+      },
+    });
+    const payload = data?.cartCreate;
+    const cartId = payload?.cart?.id;
+    if (!errors?.length && !payload?.userErrors.length && cartId) {
+      return { outcome: "created", cartId };
+    }
+    console.warn("[cart] Shopify refused a cart for the buyer:", {
+      errors,
+      userErrors: payload?.userErrors,
+    });
+    return {
+      outcome: "failed",
+      result: {
+        type: "error",
+        status: 409,
+        error: {
+          code: "buyer_identity_not_synced",
+          message:
+            payload?.userErrors[0]?.message ??
+            "The cart could not be created for you.",
+        },
+      },
+    };
+  } catch (error) {
+    console.error("[cart] creating the buyer's cart got no answer:", error);
+    return {
+      outcome: "failed",
+      result: {
+        type: "error",
+        status: 502,
+        error: {
+          code: "buyer_identity_unavailable",
+          message: "The cart could not be updated. Please try again.",
+        },
+      },
+    };
+  }
+}
+
 /** `request` without its `cart` cookie. */
 function withoutCartCookie(request: Request) {
   const headers = new Headers(request.headers);
@@ -404,31 +501,39 @@ export function createThemeCartHandlers({
           synced.outcome === "missing-cart"
             ? withoutCartCookie(context.request)
             : context.request;
-        const existingCartId = getCartId(request);
-        const result = await cartHandlers.post({ ...context, request });
-        // Hydrogen creates a cart on the first add without the buyer; attach
-        // them right away, as classic Hydrogen's `cartCreate` did.
-        const createdCartId =
-          !existingCartId && result.type === "json"
-            ? (result.data as { cart?: { id?: string } } | undefined)?.cart?.id
-            : undefined;
-        // The lines are already in it, so a failure here is not undone; the
-        // next change syncs again and stops if Shopify still refuses.
+        // The buyer's first add creates the cart. Classic Hydrogen created it
+        // with the buyer already on it; Hydrogen 2026.10 creates it from the
+        // lines alone. So a signed-in buyer's cart is created here first,
+        // carrying their access token and B2B company location, and the lines
+        // go into it. Should Shopify refuse that cart, nothing is created and
+        // nothing is added: there is never a cart that checks out without
+        // the buyer on it.
+        let cartRequest = request;
+        let createdCartId: string | undefined;
         if (
-          createdCartId &&
-          (cartBuyer.customerAccessToken || cartBuyer.companyLocationId)
+          !getCartId(request) &&
+          (cartBuyer.customerAccessToken || cartBuyer.companyLocationId) &&
+          (await isAddRequest(request))
         ) {
-          await syncCartBuyer(request, storefront, {
-            buyer: cartBuyer,
-            cartId: createdCartId,
-          }).catch((error) => {
-            console.warn(
-              "[cart] could not attach the buyer to a new cart:",
-              error,
-            );
-          });
+          const created = await createBuyerCart(storefront, cartBuyer);
+          if (created.outcome === "failed") {
+            return created.result;
+          }
+          createdCartId = created.cartId;
+          cartRequest = requestWithCartId(request, createdCartId);
         }
-        return result;
+        const result = await cartHandlers.post({
+          ...context,
+          request: cartRequest,
+        });
+        if (!createdCartId) {
+          return result;
+        }
+        // Hydrogen sets the cookie only for a cart it created; this one was
+        // created here.
+        const headers = new Headers(result.headers);
+        headers.append("Set-Cookie", createCartCookie(createdCartId));
+        return { ...result, headers };
       },
     ),
 
