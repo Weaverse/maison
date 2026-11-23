@@ -1,0 +1,232 @@
+import {
+  type AnyCustomerAccountDocument,
+  type CustomerAccountClient,
+  type CustomerAccountGqlRestParam,
+  type CustomerSession,
+  createCustomerAccountClient,
+  createCustomerAccountServerHandlers,
+  createCustomerSession,
+} from "@shopify/hydrogen/customer-account";
+import { redirectDocument } from "react-router";
+import type { AppSession } from "~/.server/session";
+import { resolveRequestLocale, type Storefront } from "~/.server/storefront";
+import { customerAccountLoginPath } from "~/utils/customer-account";
+import { prefixPathWithLocale, stripLocalePrefix } from "~/utils/locale";
+
+const CUSTOMER_ACCOUNT_HANDLER_PATH =
+  /^\/account\/(login|authorize|refresh|logout)$/;
+
+/**
+ * The session key holding the B2B company location the buyer chose. Classic
+ * Hydrogen kept it in its own customer-account session data; the 2026.10
+ * customer session does not model B2B, so the theme keeps it.
+ */
+const COMPANY_LOCATION_KEY = "companyLocationId";
+
+// Reused across requests in the same isolate, so concurrent token refreshes
+// for one customer share a single request to Shopify.
+let cached:
+  | {
+      key: string;
+      session: CustomerSession;
+      handlers: ReturnType<typeof createCustomerAccountServerHandlers>;
+    }
+  | undefined;
+
+/** Whether this storefront has Customer Accounts configured. */
+export function hasCustomerAccounts(env: Env) {
+  if (!(env.SHOP_ID && env.PUBLIC_CUSTOMER_ACCOUNT_API_CLIENT_ID)) {
+    return false;
+  }
+  // `createCustomerSession` throws on a non-numeric shop ID; a misconfigured
+  // value must disable accounts, not take every page down with a 500.
+  if (!/^\d+$/.test(env.SHOP_ID)) {
+    console.warn(
+      `[customer-account] SHOP_ID must be the numeric shop ID; got "${env.SHOP_ID}". Customer Accounts are disabled.`,
+    );
+    return false;
+  }
+  return true;
+}
+
+/**
+ * The shop's customer session and route handlers, or `undefined` when
+ * Customer Accounts are not configured.
+ */
+function getCustomer(env: Env) {
+  if (!hasCustomerAccounts(env)) {
+    return;
+  }
+  const key = `${env.SHOP_ID}:${env.PUBLIC_CUSTOMER_ACCOUNT_API_CLIENT_ID}`;
+  if (cached?.key !== key) {
+    const session = createCustomerSession({
+      shopId: env.SHOP_ID,
+      customerAccountApiClientId: env.PUBLIC_CUSTOMER_ACCOUNT_API_CLIENT_ID,
+    });
+    const handlers = createCustomerAccountServerHandlers({
+      customerSession: session,
+      // A sign-in that carries no `return_to` lands on the account page.
+      defaultPostLoginRedirectPathname: "/account",
+    });
+    cached = { key, session, handlers };
+  }
+  return cached;
+}
+
+/**
+ * Hydrogen's Customer Account handlers for `handleShopifyRoutes`:
+ * `/account/login`, `/account/authorize`, `/account/refresh` and
+ * `/account/logout`. None when Customer Accounts are not configured.
+ */
+export function getCustomerAccountHandlers(env: Env) {
+  return getCustomer(env)?.handlers;
+}
+
+/**
+ * The options of `customerAccount.graphql()`: the client's own, minus the
+ * access token the wrapper attaches. Optional when the document has no
+ * required variables.
+ */
+type GraphqlOptions<Doc extends AnyCustomerAccountDocument> = Omit<
+  CustomerAccountGqlRestParam<Doc>[0],
+  "accessToken"
+>;
+type GraphqlRestParam<Doc extends AnyCustomerAccountDocument> =
+  object extends GraphqlOptions<Doc>
+    ? [options?: GraphqlOptions<Doc>]
+    : [options: GraphqlOptions<Doc>];
+
+/**
+ * The Customer Account API as the theme's routes use it (`context.customerAccount`).
+ *
+ * `graphql` attaches the customer's access token, refreshing it when needed;
+ * the refreshed tokens reach the browser because `server.ts` commits the
+ * session on every response. Without a session it throws a redirect to the
+ * login handler with a localized `return_to`.
+ */
+export function createCustomerAccount({
+  env,
+  request,
+  session,
+  storefront,
+}: {
+  env: Env;
+  request: Request;
+  session: AppSession;
+  storefront: Storefront;
+}) {
+  const requestContext = storefront.requestContext;
+  const locale = resolveRequestLocale(request);
+  const customerSession = getCustomer(env)?.session;
+  let client: CustomerAccountClient | undefined;
+
+  function getAccessToken() {
+    return (
+      customerSession?.getOrRefreshAccessToken(session, requestContext) ??
+      Promise.resolve(undefined)
+    );
+  }
+
+  /**
+   * The login handler lives at `/account/login`, so the locale rides in
+   * `return_to` and `locale`. The redirect reloads the document: answering a
+   * `.data` request, a plain redirect would make React Router route
+   * `/account/login` client-side instead of reaching the handler.
+   *
+   * `return_to` drops React Router's single-fetch `.data` suffix and `/_root`
+   * segment and a trailing slash, so it round-trips as a real page path.
+   */
+  function loginRedirect() {
+    const path = new URL(request.url).pathname
+      .replace(/\.data$/, "")
+      .replace(/\/_root$/, "/")
+      .replace(/(.+)\/$/, "$1");
+    // Returning to a handler path (reached via a client-side `<Link>` that
+    // should have been a plain `<a>`) would start another sign-in.
+    const returnTo = CUSTOMER_ACCOUNT_HANDLER_PATH.test(stripLocalePrefix(path))
+      ? "/account"
+      : path;
+    return redirectDocument(customerAccountLoginPath(returnTo, locale));
+  }
+
+  async function requireAccessToken() {
+    const accessToken = await getAccessToken();
+    if (!accessToken) {
+      throw loginRedirect();
+    }
+    return accessToken;
+  }
+
+  return {
+    async isLoggedIn() {
+      return customerSession
+        ? customerSession.isLoggedIn(session, requestContext)
+        : false;
+    },
+    getAccessToken,
+    /** Throws a localized login redirect when the shopper has no session. */
+    async handleAuthStatus() {
+      await requireAccessToken();
+    },
+    /**
+     * The signed-in buyer for B2B pricing: the access token and the company
+     * location they chose. `undefined` for a guest.
+     */
+    async getBuyer() {
+      const customerAccessToken = await getAccessToken();
+      if (!customerAccessToken) {
+        return;
+      }
+      const companyLocationId = session.getSessionItem(COMPANY_LOCATION_KEY);
+      return {
+        customerAccessToken,
+        companyLocationId:
+          typeof companyLocationId === "string" ? companyLocationId : undefined,
+      };
+    },
+    /** Remembers the B2B company location the buyer chose, or forgets it. */
+    setCompanyLocationId(companyLocationId: string | null) {
+      if (companyLocationId) {
+        session.setSessionItem(COMPANY_LOCATION_KEY, companyLocationId);
+      } else {
+        session.removeSessionItem(COMPANY_LOCATION_KEY);
+      }
+    },
+    async graphql<const Doc extends AnyCustomerAccountDocument>(
+      doc: Doc,
+      ...[options]: GraphqlRestParam<Doc>
+    ) {
+      const accessToken = await requireAccessToken();
+      client ??= createCustomerAccountClient({
+        shopId: env.SHOP_ID,
+        requestContext,
+      });
+      // `GraphqlRestParam` is the client's parameter minus `accessToken`;
+      // TypeScript cannot re-derive that for a generic `Doc`.
+      const rest = [
+        { ...options, accessToken },
+      ] as CustomerAccountGqlRestParam<Doc>;
+      return client.graphql(doc, ...rest);
+    },
+    /**
+     * Signs the shopper out without a form post and returns them to their
+     * locale's home page: clears the customer session (committed by
+     * `server.ts`) and redirects through Shopify's logout when the session
+     * held an ID token. Used when the session turns out to be unusable.
+     */
+    async logout() {
+      session.removeSessionItem(COMPANY_LOCATION_KEY);
+      const home = prefixPathWithLocale("/", locale);
+      if (!customerSession) {
+        return redirectDocument(home);
+      }
+      return redirectDocument(
+        await customerSession.logout(session, requestContext, {
+          postLogoutRedirectUri: home,
+        }),
+      );
+    },
+  };
+}
+
+export type CustomerAccount = ReturnType<typeof createCustomerAccount>;
