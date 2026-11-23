@@ -129,6 +129,13 @@ export const PRODUCT_QUERY = gql(
  * rejects `market` without one (`INVALID_REQUEST: market must be { id,
  * countryCode }`). Nothing else in the storefront needed the id, so it is not
  * carried on `storefront.locale` and has to be asked for.
+ *
+ * `Localization.market` is deprecated, and Storefront API 2026-10 has no
+ * replacement; Shopify points to market metafields instead. Until B2Bridge
+ * moves, the warning is allowed in `scripts/gql-check.mjs`. Shopify also
+ * notes the market it returns can be the wrong one to pick rules by when
+ * markets overlap (a parent and a child market both covering the buyer), so
+ * a rule restricted to the other one may not apply.
  */
 export const MARKET_QUERY = gql(`
   query Market($country: CountryCode, $language: LanguageCode)
