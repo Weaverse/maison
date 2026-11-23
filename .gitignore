@@ -20,12 +20,15 @@ pnpm-lock.yaml
 .github/copilot-instructions.md
 memory/
 scripts/*
-# Checked in so they can be run from a clone. Only the last of these is wired
-# into CI; the others are run by hand, and the probes need store credentials.
+# Checked in so they can be run from a clone. The probes are run by hand and
+# need store credentials. `gql-check.mjs` runs in `npm run typecheck`, and every
+# `*.test.mjs`, with the resolve hook in `test-support/`, in `npm run test:unit`.
 !scripts/check-translations.mjs
 !scripts/b2bridge-probe.mjs
 !scripts/b2bridge-checkout-probe.mjs
-!scripts/cart-ownership.test.mjs
+!scripts/gql-check.mjs
+!scripts/*.test.mjs
+!scripts/test-support/
 templates/
 specs/
 .wrangler/
