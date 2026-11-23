@@ -8,6 +8,7 @@ import { seoPayload } from "~/utils/seo.server";
 import { CACHE_DEFAULT } from "~/utils/cache";
 import { hasField, unwrapStorefront } from "~/utils/storefront";
 import { cartHandlers } from "~/.server/cart";
+import { personalizeCartResponse } from "~/utils/cart";
 /**
  * Load data necessary for rendering content above the fold. This is the critical data
  * needed to render the page. If it's unavailable, the whole page should 400 or 500 error.
@@ -39,9 +40,13 @@ export async function loadCriticalData({
     // on the server. `request` carries only the cart this request may use
     // (see `server.ts`). Without a cart cookie Hydrogen answers `{cart:
     // null}` without asking Shopify.
+    // The page then carries this buyer's cart, so it is marked personalized
+    // and never stored by a shared cache (see `personalizeCartResponse`).
     cartHandlers
       .get({ storefrontClient: context.storefront, request })
-      .then((result) => result.data),
+      .then((result) =>
+        personalizeCartResponse(context.storefront.requestContext, result.data),
+      ),
   ]);
 
   const seo = seoPayload.root({ shop: layout.shop, url: request.url });

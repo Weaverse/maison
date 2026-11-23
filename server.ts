@@ -7,6 +7,7 @@ import { getCustomerAccountHandlers } from "~/.server/customer-account";
 import {
   finalizeCartCookies,
   refuseCartWrite,
+  requestWithBodyCartId,
   requestWithCartId,
 } from "~/utils/cart-ownership";
 import { getCanonicalLocaleRedirect, stripLocalePrefix } from "~/utils/locale";
@@ -95,7 +96,12 @@ export default {
       // From here on the request carries only the cart it may use: Hydrogen's
       // handlers read the cart from the request (`?cartId=` or the `cart`
       // cookie), so a withheld or released cart is taken off it.
-      const cartRequest = requestWithCartId(request, cartOwnership.cartId);
+      // A JSON cart change can name its cart in the body, which Hydrogen
+      // prefers to the cookie; it is held to the same cart.
+      const cartRequest = await requestWithBodyCartId(
+        requestWithCartId(request, cartOwnership.cartId),
+        cartOwnership.cartId,
+      );
 
       // The default locale answers on `/` and on its own prefix. Send the
       // prefixed form to the root so each page has one canonical address.

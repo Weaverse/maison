@@ -376,3 +376,58 @@ export function finalizeCartCookies(
   }
   return finalized;
 }
+
+/**
+ * The cart request as Hydrogen's cart handler may see it: a JSON body's
+ * `cartId` replaced with the cart the request may use, or removed.
+ *
+ * Hydrogen's `POST /api/cart` prefers a `cartId` in the JSON body over the
+ * `cart` cookie, and the Standard Actions runtime fills it in from the cookie
+ * the browser still holds. On the request that gives a cart up, or while one
+ * is withheld, that is the very cart the gate took off the request, so
+ * stripping the cookie alone would let the body put it back. Form posts carry
+ * no cart id; other requests are returned as they are.
+ */
+export async function requestWithBodyCartId(
+  request: Request,
+  cartId: string | undefined,
+): Promise<Request> {
+  if (
+    request.method !== "POST" ||
+    cartPath(new URL(request.url).pathname) !== "/api/cart" ||
+    !(request.headers.get("Content-Type") ?? "").includes("application/json")
+  ) {
+    return request;
+  }
+  let body: unknown;
+  try {
+    body = await request.clone().json();
+  } catch {
+    // Not JSON after all; Hydrogen rejects it without reading a cart.
+    return request;
+  }
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    !("cartId" in body)
+  ) {
+    return request;
+  }
+  const sent =
+    typeof body.cartId === "string" && body.cartId
+      ? cartGid(body.cartId)
+      : null;
+  if (sent === (cartId ?? null)) {
+    return request;
+  }
+  const { cartId: _sent, ...rest } = body as Record<string, unknown>;
+  const headers = new Headers(request.headers);
+  headers.delete("Content-Length");
+  return new Request(request.url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(cartId ? { ...rest, cartId } : rest),
+    signal: request.signal,
+  });
+}

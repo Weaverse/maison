@@ -37,3 +37,52 @@ export function safeRedirectPath(
   const second = value.charAt(1);
   return second === "/" || second === "\\" ? fallback : value;
 }
+
+type CartUserErrorLike = {
+  code?: string | null;
+  field?: readonly string[] | null;
+};
+
+/**
+ * What a buyer-identity sync before a cart change came to.
+ *
+ * - `synced`: the cart is in the buyer's country and on the buyer.
+ * - `missing-cart`: the cookie's cart no longer exists (expired, or checked
+ *   out); the change goes on without it, so a new cart is created in the
+ *   request's locale.
+ * - `failed`: Shopify refused the move. The change must not go ahead: the
+ *   cart would keep the previous country's prices and taxes, or lose the B2B
+ *   company location its prices depend on.
+ */
+export function buyerSyncOutcome(
+  userErrors: readonly CartUserErrorLike[],
+): "synced" | "missing-cart" | "failed" {
+  if (userErrors.length === 0) {
+    return "synced";
+  }
+  const missingCart = userErrors.every(
+    (error) =>
+      error.code === "INVALID" && Boolean(error.field?.includes("cartId")),
+  );
+  return missingCart ? "missing-cart" : "failed";
+}
+
+/**
+ * Marks the response as holding this buyer's cart when it does.
+ *
+ * The root loader puts the cart in the page's HTML (it seeds the cart store,
+ * so nothing flickers in after hydration). Such a page must never be stored
+ * by a shared cache, so a response whose data carries a cart is marked
+ * personalized, which `requestContext.applyResponseHeaders()` in `server.ts`
+ * turns into `private, no-store`. Pages for shoppers with no cart are left
+ * cacheable. Returns `data` unchanged.
+ */
+export function personalizeCartResponse<T extends { cart?: unknown }>(
+  requestContext: { markResponseAsPersonalized(reason: string): void },
+  data: T,
+): T {
+  if (data.cart) {
+    requestContext.markResponseAsPersonalized("cart");
+  }
+  return data;
+}

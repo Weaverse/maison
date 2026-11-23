@@ -9,6 +9,7 @@ import {
 import type { Storefront } from "~/.server/storefront";
 import { CACHE_NONE } from "~/utils/cache";
 import {
+  buyerSyncOutcome,
   CART_API_PATH,
   CART_BUYER_IDENTITY_PATH,
   CART_GIFT_CARDS_PATH,
@@ -252,9 +253,59 @@ export async function syncCartBuyer(
   };
 }
 
-/** Shopify's user error for a cart ID that no longer resolves to a cart. */
-function isMissingCartError(error: CartUserError) {
-  return error.code === "INVALID" && Boolean(error.field?.includes("cartId"));
+/**
+ * Moves the cart to the buyer before a change, and says whether the change
+ * may go ahead.
+ *
+ * It may not when Shopify refuses the move, or does not answer: a cart that
+ * stays in the previous country keeps that country's prices and taxes, and a
+ * B2B cart that loses its company location loses the prices that depend on
+ * it. The cart is then left exactly as it was and the buyer gets an error. A
+ * cart that no longer exists is `missing-cart`: the change goes on without
+ * it, and Hydrogen creates a new cart in the request's locale.
+ */
+async function syncBeforeChange(
+  request: Request,
+  storefront: Storefront,
+  buyer: CartBuyer,
+): Promise<
+  | { outcome: "synced" | "missing-cart" }
+  | { outcome: "failed"; result: ShopifyRouteHandlerResult }
+> {
+  let userErrors: CartUserError[];
+  try {
+    ({ userErrors } = await syncCartBuyer(request, storefront, { buyer }));
+  } catch (error) {
+    console.error("[cart] buyer identity sync did not get an answer:", error);
+    return {
+      outcome: "failed",
+      result: {
+        type: "error",
+        status: 502,
+        error: {
+          code: "buyer_identity_unavailable",
+          message: "The cart could not be updated. Please try again.",
+        },
+      },
+    };
+  }
+  const outcome = buyerSyncOutcome(userErrors);
+  if (outcome !== "failed") {
+    return { outcome };
+  }
+  console.warn("[cart] Shopify refused the buyer identity sync:", userErrors);
+  return {
+    outcome: "failed",
+    result: {
+      type: "error",
+      status: 409,
+      error: {
+        code: "buyer_identity_not_synced",
+        message:
+          userErrors[0]?.message ?? "The cart could not be moved to you.",
+      },
+    },
+  };
 }
 
 /** `request` without its `cart` cookie. */
@@ -338,17 +389,21 @@ export function createThemeCartHandlers({
       async (context: CartContext) => {
         const storefront = context.storefrontClient as Storefront;
         const cartBuyer = await buyer();
-        const { userErrors } = await syncCartBuyer(
+        const synced = await syncBeforeChange(
           context.request,
           storefront,
-          { buyer: cartBuyer },
+          cartBuyer,
         );
+        if (synced.outcome === "failed") {
+          return synced.result;
+        }
         // The cookie can outlive its cart (expired, or completed at checkout).
         // Hydrogen would add to that cart and fail; without the cookie it
         // creates a fresh cart and sets the new cookie.
-        const request = userErrors.some(isMissingCartError)
-          ? withoutCartCookie(context.request)
-          : context.request;
+        const request =
+          synced.outcome === "missing-cart"
+            ? withoutCartCookie(context.request)
+            : context.request;
         const existingCartId = getCartId(request);
         const result = await cartHandlers.post({ ...context, request });
         // Hydrogen creates a cart on the first add without the buyer; attach
@@ -357,6 +412,8 @@ export function createThemeCartHandlers({
           !existingCartId && result.type === "json"
             ? (result.data as { cart?: { id?: string } } | undefined)?.cart?.id
             : undefined;
+        // The lines are already in it, so a failure here is not undone; the
+        // next change syncs again and stops if Shopify still refuses.
         if (
           createdCartId &&
           (cartBuyer.customerAccessToken || cartBuyer.companyLocationId)
@@ -364,6 +421,11 @@ export function createThemeCartHandlers({
           await syncCartBuyer(request, storefront, {
             buyer: cartBuyer,
             cartId: createdCartId,
+          }).catch((error) => {
+            console.warn(
+              "[cart] could not attach the buyer to a new cart:",
+              error,
+            );
           });
         }
         return result;
@@ -453,10 +515,15 @@ export function createThemeCartHandlers({
         if (!cartId) {
           return missingCart();
         }
-        const synced = await syncCartBuyer(request, storefront, {
-          buyer: await buyer(),
-        });
-        if (synced.userErrors.some(isMissingCartError)) {
+        const synced = await syncBeforeChange(
+          request,
+          storefront,
+          await buyer(),
+        );
+        if (synced.outcome === "failed") {
+          return synced.result;
+        }
+        if (synced.outcome === "missing-cart") {
           return missingCart();
         }
 
