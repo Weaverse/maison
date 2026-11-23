@@ -1,6 +1,7 @@
 import { handleShopifyRedirects, handleShopifyRoutes } from "@shopify/hydrogen";
 import { createRequestHandler, RouterContextProvider } from "react-router";
 import * as serverBuild from "virtual:react-router/server-build";
+import { cartHandlers, createThemeCartHandlers } from "~/.server/cart";
 import { type AppContext, createAppContext } from "~/.server/context";
 import { getCustomerAccountHandlers } from "~/.server/customer-account";
 import {
@@ -149,7 +150,17 @@ export default {
             sessionManager: session,
             storefrontClient: storefront,
             routeTemplates,
-            handlers: customerAccountHandlers ? [customerAccountHandlers] : [],
+            // The theme's cart handlers come first: its `POST /api/cart` syncs
+            // the cart's country and buyer, then delegates to Hydrogen's.
+            handlers: [
+              createThemeCartHandlers({
+                getBuyer: appContext.customerAccount.getBuyer,
+                setCompanyLocationId:
+                  appContext.customerAccount.setCompanyLocationId,
+              }),
+              cartHandlers,
+              ...(customerAccountHandlers ? [customerAccountHandlers] : []),
+            ],
           });
       if (shopifyRoute) {
         // Hydrogen has applied its response headers; only the cart cookies

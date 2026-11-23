@@ -7,9 +7,15 @@ type DiscountAllocation = {
 };
 
 type CartLike = {
+  /** Classic carts only; `Cart.discountAllocations` is deprecated. */
   discountAllocations?: DiscountAllocation[] | null;
   lines?: {
-    nodes?: Array<{ discountAllocations?: DiscountAllocation[] | null } | null>;
+    nodes?: Array<{
+      /** Discounts on this line itself (`lineLevelOnly: true`). */
+      discountAllocations?: DiscountAllocation[] | null;
+      /** This line's share of every discount, order-level included. */
+      allDiscountAllocations?: DiscountAllocation[] | null;
+    } | null>;
   } | null;
 };
 
@@ -37,6 +43,12 @@ export type CartDiscounts = {
  * order-wide discount allocates on the cart, while one scoped to specific
  * products allocates on each line it applies to. Reading only the cart level
  * would report 0 for the latter, so both are summed here.
+ *
+ * The cart's own `discountAllocations` is deprecated. Each line now carries
+ * both its line-level discounts and its share of every discount
+ * (`allDiscountAllocations`, `lineLevelOnly: false`); the order-level part is
+ * the difference. A cart without `allDiscountAllocations` is read the classic
+ * way, from the cart's own allocations.
  */
 export function getCartDiscounts(cart?: CartLike | null): CartDiscounts {
   const byCode = new Map<string, number>();
@@ -62,13 +74,31 @@ export function getCartDiscounts(cart?: CartLike | null): CartDiscounts {
     }
   };
 
-  collect(cart?.discountAllocations, (amount) => {
-    cartLevel += amount;
-  });
-  for (const line of cart?.lines?.nodes ?? []) {
-    collect(line?.discountAllocations, (amount) => {
-      lineLevel += amount;
+  const lines = (cart?.lines?.nodes ?? []).filter((line) => line != null);
+  const perLine = lines.some((line) => line.allDiscountAllocations);
+
+  if (perLine) {
+    for (const line of lines) {
+      let lineOnly = 0;
+      for (const allocation of line.discountAllocations ?? []) {
+        lineOnly += Number(allocation?.discountedAmount?.amount || 0);
+      }
+      let all = 0;
+      collect(line.allDiscountAllocations, (amount) => {
+        all += amount;
+      });
+      lineLevel += lineOnly;
+      cartLevel += all - lineOnly;
+    }
+  } else {
+    collect(cart?.discountAllocations, (amount) => {
+      cartLevel += amount;
     });
+    for (const line of lines) {
+      collect(line.discountAllocations, (amount) => {
+        lineLevel += amount;
+      });
+    }
   }
 
   return { total: cartLevel + lineLevel, cartLevel, lineLevel, byCode };
