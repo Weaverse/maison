@@ -26,3 +26,48 @@ export function getPaginationVariables(
   }
   return { first: pageBy, endCursor: searchParams.get(`${prefix}after`) };
 }
+
+const LEGACY_CURSOR_PARAM = /^(?:(.+)_)?cursor$/;
+
+/**
+ * Where a classic Hydrogen pagination link points now, or `null` when the URL
+ * has no classic cursor.
+ *
+ * Classic `<Pagination>` wrote `?cursor=<cursor>&direction=next|previous`
+ * (namespaced as `${namespace}_cursor`); the port reads `?after=`/`?before=`.
+ * Shared and indexed links to page 2 and beyond would otherwise open the first
+ * page without saying so. `direction=previous` becomes `before`, anything else
+ * `after`, as classic read it. Other params, and an `after`/`before` already
+ * on the URL, are kept.
+ */
+export function legacyPaginationRedirect(url: URL): string | null {
+  const params = new URLSearchParams(url.search);
+  let changed = false;
+  for (const key of [...params.keys()]) {
+    const match = key.match(LEGACY_CURSOR_PARAM);
+    if (!match) {
+      continue;
+    }
+    const prefix = match[1] ? `${match[1]}_` : "";
+    const cursor = params.get(key);
+    const direction = params.get(`${prefix}direction`);
+    params.delete(key);
+    params.delete(`${prefix}direction`);
+    changed = true;
+    if (
+      cursor &&
+      !params.has(`${prefix}after`) &&
+      !params.has(`${prefix}before`)
+    ) {
+      params.set(
+        direction === "previous" ? `${prefix}before` : `${prefix}after`,
+        cursor,
+      );
+    }
+  }
+  if (!changed) {
+    return null;
+  }
+  const search = params.toString();
+  return `${url.pathname}${search ? `?${search}` : ""}${url.hash}`;
+}

@@ -9,6 +9,7 @@ import {
   requestWithCartId,
 } from "~/utils/cart-ownership";
 import { getCanonicalLocaleRedirect, stripLocalePrefix } from "~/utils/locale";
+import { legacyPaginationRedirect } from "~/utils/pagination";
 import { keepCookieResponsesPrivate } from "~/utils/response-privacy";
 import { routeTemplates } from "~/utils/route-templates";
 
@@ -108,6 +109,24 @@ export default {
           new Response(null, {
             status: 302,
             headers: { Location: String(new URL(localeRedirect, url.origin)) },
+          }),
+        );
+      }
+
+      // Classic pagination links (`?cursor=&direction=`) point at the same
+      // page under the `?after=`/`?before=` params the port reads.
+      const paginationRedirect =
+        (method === "GET" || method === "HEAD") &&
+        !url.pathname.endsWith(".data")
+          ? legacyPaginationRedirect(url)
+          : null;
+      if (paginationRedirect) {
+        return finalize(
+          new Response(null, {
+            status: 301,
+            headers: {
+              Location: String(new URL(paginationRedirect, url.origin)),
+            },
           }),
         );
       }
