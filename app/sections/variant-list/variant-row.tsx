@@ -5,32 +5,31 @@ import {
   TrashIcon,
 } from "@phosphor-icons/react";
 import {
-  CartForm,
-  type OptimisticCart,
-  useOptimisticCart,
-} from "@shopify/hydrogen";
-import {
   useThemeSettings,
   useTranslation,
 } from "@weaverse/hydrogen/react-router";
 import { useEffect, useRef, useState } from "react";
-import { useFetcher } from "react-router";
 import type {
   ProductVariantFragment,
   SellingPlanGroupFragment,
 } from "~/graphql/fragments";
-import type { CartApiQueryFragment } from "storefront-api.generated";
 import {
   useB2BLinePrice,
   useB2BPricing,
   useB2BProductRate,
   useProductRecalculating,
 } from "~/components/cart/b2b-cart-pricing";
+import {
+  addCartLines,
+  isOptimisticLine,
+  setCartLineQuantity,
+  useCartData,
+  useSettledCart,
+} from "~/components/cart/cart-store";
 import { Image } from "~/components/image";
 import { PurchaseMethodDropdown } from "~/components/product/purchase-method-dropdown";
 import { Skeleton } from "~/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/tooltip";
-import { usePrefixPathWithLocale } from "~/hooks/use-prefix-path-with-locale";
 import {
   desktopVariantGrid,
   VARIANT_GRID_TABLET,
@@ -46,7 +45,6 @@ const CLICK_DEBOUNCE_MS = 300;
 
 interface VariantRowProps {
   variant: ProductVariantFragment;
-  cart: OptimisticCart<CartApiQueryFragment>;
   /** The product these variants belong to; tiers are reached on its total. */
   productId: string;
   sellingPlanGroups: { nodes: SellingPlanGroupFragment[] };
@@ -131,12 +129,13 @@ function PriceWithCompare({
 
 export function VariantRow({
   variant,
-  cart: resolvedCart,
   productId,
   sellingPlanGroups,
 }: VariantRowProps) {
   const { t } = useTranslation();
   const { bundleBadgeColor } = useThemeSettings();
+  // The cart Shopify confirmed: the B2B price is looked up by its line ids.
+  const resolvedCart = useSettledCart();
 
   const initialCartLine = resolvedCart?.lines?.nodes?.find(
     (line) => line.merchandise.id === variant.id,
@@ -317,7 +316,6 @@ export function VariantRow({
             </div>
             <div className="flex justify-start items-center">
               <QuantityUpdateButtons
-                cart={resolvedCart}
                 variant={variant}
                 selectedPlanId={selectedPlanId}
                 productId={productId}
@@ -328,7 +326,6 @@ export function VariantRow({
           <div className="flex items-center justify-between">
             <div className="flex justify-start items-center">
               <QuantityUpdateButtons
-                cart={resolvedCart}
                 variant={variant}
                 selectedPlanId={selectedPlanId}
                 productId={productId}
@@ -398,7 +395,6 @@ export function VariantRow({
               </div>
             )}
             <QuantityUpdateButtons
-              cart={resolvedCart}
               variant={variant}
               selectedPlanId={selectedPlanId}
               productId={productId}
@@ -478,7 +474,6 @@ export function VariantRow({
 
         <div className="flex justify-center">
           <QuantityUpdateButtons
-            cart={resolvedCart}
             variant={variant}
             selectedPlanId={selectedPlanId}
             productId={productId}
@@ -505,14 +500,12 @@ export function VariantRow({
 
 interface QuantityUpdateButtonsProps {
   variant: ProductVariantFragment;
-  cart: OptimisticCart<CartApiQueryFragment>;
   selectedPlanId: string | null;
   productId: string;
 }
 
 function QuantityUpdateButtons({
   variant,
-  cart: originalCart,
   selectedPlanId,
   productId,
 }: QuantityUpdateButtonsProps) {
@@ -524,8 +517,8 @@ function QuantityUpdateButtons({
   // included, so a number on screen is never one the buyer will not be
   // charged.
   let { markRecalculating, markSubmitted } = useB2BPricing();
-  const cartAction = usePrefixPathWithLocale("/cart");
-  const cart = useOptimisticCart<CartApiQueryFragment>(originalCart);
+  // The store's cart already includes changes Shopify has not confirmed.
+  const cart = useCartData();
   const increment = variant.quantityRule.increment || 1;
   const isOutOfStock = !variant.availableForSale;
 
@@ -536,8 +529,14 @@ function QuantityUpdateButtons({
     return isVariantMatch && isPlanMatch;
   });
 
-  const fetcherKey = `variant-list-${variant.id}-${selectedPlanId ?? "none"}`;
-  const fetcher = useFetcher({ key: fetcherKey });
+  /**
+   * This stepper's own cart change is in flight.
+   *
+   * Changes wait for the previous one rather than overlapping it: the first
+   * add can be what creates the cart, and a second add sent before it settles
+   * would create another one.
+   */
+  const [inFlight, setInFlight] = useState(false);
 
   const serverQuantity = activeLine?.quantity ?? 0;
   const [pendingDelta, setPendingDelta] = useState(0);
@@ -555,11 +554,16 @@ function QuantityUpdateButtons({
 
   const displayQuantity = Math.max(0, serverQuantity + pendingDelta);
 
-  function submitCart(action: string, inputs: Record<string, unknown>) {
-    const formData = new FormData();
-    formData.append(CartForm.INPUT_NAME, JSON.stringify({ action, inputs }));
+  function submitCart(change: () => Promise<unknown>) {
     markSubmitted(productId);
-    fetcher.submit(formData, { method: "POST", action: cartAction });
+    setInFlight(true);
+    change()
+      .catch((error) => {
+        // A refusal shows as the store's line error and rolls back on its own;
+        // this catches the runtime not being ready.
+        console.error("[variant-list] cart change failed:", error);
+      })
+      .finally(() => setInFlight(false));
   }
 
   // Latest-closure ref: reassigned every render so deferred callers (debounce
@@ -573,32 +577,30 @@ function QuantityUpdateButtons({
     if (pendingDelta === 0) {
       return;
     }
-    if (fetcher.state !== "idle") {
-      // Wait for the in-flight submission; the retry effect calls back in.
+    if (inFlight) {
+      // Wait for the in-flight change; the retry effect calls back in.
       return;
     }
 
     const target = Math.max(0, serverQuantity + pendingDelta);
 
-    if (!activeLine || activeLine.isOptimistic) {
+    if (!activeLine || isOptimisticLine(activeLine)) {
       if (pendingDelta > 0) {
-        submitCart(CartForm.ACTIONS.LinesAdd, {
-          lines: [
+        const quantity = pendingDelta;
+        submitCart(() =>
+          addCartLines([
             {
               merchandiseId: variant.id,
-              quantity: pendingDelta,
-              selectedVariant: variant,
-              sellingPlanId: selectedPlanId || undefined,
+              quantity,
+              ...(selectedPlanId ? { sellingPlanId: selectedPlanId } : {}),
             },
-          ],
-        });
+          ]),
+        );
       }
-    } else if (target === 0) {
-      submitCart(CartForm.ACTIONS.LinesRemove, { lineIds: [activeLine.id] });
     } else {
-      submitCart(CartForm.ACTIONS.LinesUpdate, {
-        lines: [{ id: activeLine.id, quantity: target }],
-      });
+      // `0` removes the line.
+      const lineId = activeLine.id;
+      submitCart(() => setCartLineQuantity(lineId, target));
     }
     setPendingDelta(0);
   };
@@ -614,21 +616,18 @@ function QuantityUpdateButtons({
   }
 
   useEffect(() => {
-    if (fetcher.state === "idle") {
+    if (!inFlight) {
       setRemoving(false);
     }
-  }, [fetcher.state]);
+  }, [inFlight]);
 
-  // If a flush was deferred because the fetcher was busy, retry once it idles.
+  // If a flush was deferred because a change was in flight, retry once it
+  // settles.
   useEffect(() => {
-    if (
-      fetcher.state === "idle" &&
-      pendingDelta !== 0 &&
-      !debounceRef.current
-    ) {
+    if (!inFlight && pendingDelta !== 0 && !debounceRef.current) {
       flushRef.current?.();
     }
-  }, [fetcher.state, pendingDelta]);
+  }, [inFlight, pendingDelta]);
 
   const [inputValue, setInputValue] = useState(String(displayQuantity));
 
@@ -690,7 +689,7 @@ function QuantityUpdateButtons({
   }
 
   function handleRemove() {
-    if (!activeLine || activeLine.isOptimistic) {
+    if (!activeLine || isOptimisticLine(activeLine)) {
       return;
     }
     markRecalculating(productId);
@@ -700,9 +699,8 @@ function QuantityUpdateButtons({
       debounceRef.current = null;
     }
     setPendingDelta(0);
-    submitCart(CartForm.ACTIONS.LinesRemove, {
-      lineIds: [activeLine.id],
-    });
+    const lineId = activeLine.id;
+    submitCart(() => setCartLineQuantity(lineId, 0));
   }
 
   const showTrashButton = Boolean(activeLine) && displayQuantity > 0;

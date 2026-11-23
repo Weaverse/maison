@@ -1,12 +1,10 @@
 import { CaretDownIcon, CheckCircleIcon } from "@phosphor-icons/react";
 import * as Popover from "@radix-ui/react-popover";
-import { CartForm } from "@shopify/hydrogen";
-import type { CartBuyerIdentityInput } from "@shopify/hydrogen/storefront-api-types";
 import ReactCountryFlag from "react-country-flag";
-import { useLocation, useSubmit } from "react-router";
+import { useLocation } from "react-router";
 import { useAvailableLocales, useSelectedLocale } from "~/hooks/use-locale";
-import { usePrefixPathWithLocale } from "~/hooks/use-prefix-path-with-locale";
 import type { I18nLocale } from "~/types/locale";
+import { CART_BUYER_IDENTITY_PATH } from "~/utils/cart";
 import { cn } from "~/utils/cn";
 import { localeCode, switchLocalePath } from "~/utils/locale";
 
@@ -21,11 +19,9 @@ export function CountrySelector({
   enableFlag?: boolean;
   mode?: "country" | "language";
 }) {
-  const submit = useSubmit();
   const selectedLocale = useSelectedLocale();
   const availableLocales = useAvailableLocales();
   const { pathname, search, hash } = useLocation();
-  const cartAction = usePrefixPathWithLocale("/cart");
 
   // One dropdown per axis. Picking a country keeps the current language where
   // that pair exists, and picking a language keeps the current country, so
@@ -52,23 +48,29 @@ export function CountrySelector({
 
   // Changing locale is a cart mutation as well as a navigation: the buyer's
   // country drives pricing, so it has to reach the cart before the redirect.
+  // The theme's buyer-identity endpoint moves the cart, then redirects to the
+  // page in the new locale. It is a Hydrogen route handler rather than a
+  // React Router route, so this is a native form post, and the new locale
+  // loads as a full page.
   function handleLocaleChange({
     redirectTo,
-    buyerIdentity,
+    countryCode,
   }: {
     redirectTo: string;
-    buyerIdentity: CartBuyerIdentityInput;
+    countryCode: string;
   }) {
-    submit(
-      {
-        redirectTo,
-        cartFormInput: JSON.stringify({
-          action: CartForm.ACTIONS.BuyerIdentityUpdate,
-          inputs: { buyerIdentity },
-        }),
-      },
-      { method: "POST", action: cartAction },
-    );
+    const form = document.createElement("form");
+    form.method = "post";
+    form.action = CART_BUYER_IDENTITY_PATH;
+    for (const [name, value] of Object.entries({ countryCode, redirectTo })) {
+      const input = document.createElement("input");
+      input.type = "hidden";
+      input.name = name;
+      input.value = value;
+      form.append(input);
+    }
+    document.body.append(form);
+    form.submit();
   }
 
   if (localeOptions.length < 2) {
@@ -124,7 +126,7 @@ export function CountrySelector({
                           hash,
                           locale,
                         }),
-                        buyerIdentity: { countryCode: locale.country },
+                        countryCode: locale.country,
                       })
                     }
                     className="flex w-full cursor-pointer items-center gap-2 bg-neutral-800 p-2 px-4 py-2 text-left text-sm text-white transition hover:bg-neutral-600"

@@ -1,8 +1,12 @@
-import { CartForm, useOptimisticCart } from "@shopify/hydrogen";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { useFetcher, useFetchers } from "react-router";
-import type { CartApiQueryFragment } from "storefront-api.generated";
+import { useFetcher } from "react-router";
+import {
+  type CartData,
+  useCartData,
+  useCartMutating,
+  useSettledCart,
+} from "~/components/cart/cart-store";
 import { useSelectedLocale } from "~/hooks/use-locale";
 import { usePrefixPathWithLocale } from "~/hooks/use-prefix-path-with-locale";
 import {
@@ -155,7 +159,7 @@ const B2BPricingContext = createContext<B2BPricingValue>({
 });
 
 /** The cart as the server knows it, reduced to what changes a price. */
-function cartNames(cart: CartApiQueryFragment | null): Record<string, string> {
+function cartNames(cart: CartData | null): Record<string, string> {
   const names: Record<string, string> = {};
   for (const node of cart?.lines?.nodes ?? []) {
     const variant = node.merchandise;
@@ -191,9 +195,7 @@ function cartNames(cart: CartApiQueryFragment | null): Record<string, string> {
  * Which line holds which variant is a fact about the cart on screen, not about
  * the answer, so it is read from the cart every render and cannot go stale.
  */
-function cartLineVariants(
-  cart: CartApiQueryFragment | null,
-): Map<string, string> {
+function cartLineVariants(cart: CartData | null): Map<string, string> {
   const map = new Map<string, string>();
   for (const node of cart?.lines?.nodes ?? []) {
     const variantId = node.merchandise?.id;
@@ -204,9 +206,7 @@ function cartLineVariants(
   return map;
 }
 
-function cartVariantProducts(
-  cart: CartApiQueryFragment | null,
-): Map<string, string> {
+function cartVariantProducts(cart: CartData | null): Map<string, string> {
   const map = new Map<string, string>();
   for (const node of cart?.lines?.nodes ?? []) {
     const variantId = node.merchandise?.id;
@@ -265,10 +265,7 @@ const B2BPricingPresent = createContext(false);
  * are mounted. The inner one steps aside rather than opening a second request
  * for the same cart — at 20 requests a minute, a duplicate is expensive.
  */
-export function B2BPricingProvider(props: {
-  cart: CartApiQueryFragment | null;
-  children: React.ReactNode;
-}) {
+export function B2BPricingProvider(props: { children: React.ReactNode }) {
   const nested = useContext(B2BPricingPresent);
   if (nested) {
     return props.children;
@@ -276,19 +273,14 @@ export function B2BPricingProvider(props: {
   return <B2BPricingRoot {...props} />;
 }
 
-function B2BPricingRoot({
-  cart,
-  children,
-}: {
-  /** The server's cart. The optimistic one is derived here. */
-  cart: CartApiQueryFragment | null;
-  children: React.ReactNode;
-}) {
-  // Derived here rather than taken as a prop: every mount point needs it, and
-  // one that passed the server cart twice would silently lose both the guard
-  // against pricing a cart Shopify has not accepted and the instant feedback
-  // below.
-  const optimisticCart = useOptimisticCart<CartApiQueryFragment>(cart);
+function B2BPricingRoot({ children }: { children: React.ReactNode }) {
+  // Both read from the cart store here rather than taken as props: every
+  // mount point needs them, and one that passed the wrong cart would silently
+  // lose either the guard against pricing a cart Shopify has not accepted or
+  // the instant feedback below. `cart` is the last cart Shopify confirmed;
+  // `optimisticCart` includes the changes still in flight.
+  const cart = useSettledCart();
+  const optimisticCart = useCartData();
   const fetcher = useFetcher<CartPricingResponse>({ key: "b2b-cart-pricing" });
   const path = usePrefixPathWithLocale("/api/b2b-cart-pricing");
   const [state, setState] = useState<CartPricingState | null>(null);
@@ -503,10 +495,7 @@ function B2BPricingRoot({
   // timer is the cap for the case where nothing ever confirms the figures — a
   // `+` and a `-` that cancel out before either reaches the cart, or a pricing
   // request that will not answer.
-  let cartFetchers = useFetchers();
-  let cartMutating = cartFetchers.some(
-    (f) => f.state !== "idle" && Boolean(f.formData?.get(CartForm.INPUT_NAME)),
-  );
+  let cartMutating = useCartMutating();
   let pricingLoading = fetcher.state !== "idle";
   let answerIsCurrent = Boolean(key) && !outOfDate;
   useEffect(() => {

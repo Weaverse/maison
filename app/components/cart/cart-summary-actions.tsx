@@ -1,51 +1,34 @@
 import { XIcon } from "@phosphor-icons/react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { CartForm } from "@shopify/hydrogen";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
-import { useEffect, useRef, useState } from "react";
-import { useFetcher } from "react-router";
-import type { CartApiQueryFragment } from "storefront-api.generated";
+import { useState } from "react";
 import { Banner } from "~/components/banner";
 import { Button } from "~/components/button";
-import { usePrefixPathWithLocale } from "~/hooks/use-prefix-path-with-locale";
+import {
+  type CartData,
+  postCartEndpoint,
+  useCart,
+  useCartActions,
+  useCartForm,
+} from "~/components/cart/cart-store";
+import { CART_GIFT_CARDS_PATH } from "~/utils/cart";
 import { cn } from "~/utils/cn";
 
 export function NoteDialog({
   cartNote: currentNote,
   layout = "drawer",
 }: {
-  cartNote: string;
+  cartNote: string | null | undefined;
   layout?: "page" | "drawer";
 }) {
   const { t } = useTranslation();
-  const cartAction = usePrefixPathWithLocale("/cart");
-  const [note, setNote] = useState(currentNote);
+  const { formProps, register } = useCartForm();
+  const pending = useCart((state) => state.pending.note);
+  const failed = useCart((state) => state.errors.note.userErrors.length > 0);
+  // A local draft, so the store's answer never overwrites typing in progress.
+  const [note, setNote] = useState(currentNote ?? "");
   const [submitted, setSubmitted] = useState(false);
-  const fetcher = useFetcher();
-
-  useEffect(() => {
-    if (fetcher.state === "idle" && fetcher.data) {
-      setSubmitted(true);
-    }
-  }, [fetcher]);
-
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const formCartNote = formData.get("cartNote") as string;
-    if (formCartNote) {
-      fetcher.submit(
-        {
-          [CartForm.INPUT_NAME]: JSON.stringify({
-            action: CartForm.ACTIONS.NoteUpdate,
-            inputs: { cartNote: formCartNote },
-          }),
-        },
-        { method: "POST", action: cartAction },
-      );
-      setNote(formCartNote);
-    }
-  }
+  const saved = submitted && !pending && !failed;
 
   return (
     <Dialog.Portal>
@@ -53,7 +36,7 @@ export function NoteDialog({
       <Dialog.Content
         onCloseAutoFocus={(e) => {
           e.preventDefault();
-          setNote(currentNote);
+          setNote(currentNote ?? "");
           setSubmitted(false);
         }}
         className={cn(
@@ -81,25 +64,25 @@ export function NoteDialog({
           </Dialog.Close>
         </div>
 
-        <form className="space-y-4" onSubmit={handleSubmit}>
+        <form
+          className="space-y-4"
+          {...formProps({ afterSubmit: () => setSubmitted(true) })}
+        >
           <textarea
             className="min-h-[92px] w-full resize-none p-3 border border-line-subtle rounded-lg"
             placeholder={t("cart.noteInstructions")}
             rows={3}
-            name="cartNote"
-            value={note}
+            {...register("note", { value: note })}
             onChange={(e) => {
               setNote(e.target.value);
               setSubmitted(false);
             }}
           />
-          {submitted && (
-            <Banner variant="success">{t("cart.noteSaved")}</Banner>
-          )}
+          {saved && <Banner variant="success">{t("cart.noteSaved")}</Banner>}
           <Button
-            type="submit"
-            loading={fetcher.state !== "idle"}
-            disabled={fetcher.state !== "idle"}
+            {...register("note-update")}
+            loading={pending}
+            disabled={pending}
             className="w-full border-0 py-[18px] leading-tight! [--spinner-duration:400ms]"
           >
             {t("cart.addNote")}
@@ -114,41 +97,30 @@ export function DiscountDialog({
   discountCodes = [],
   layout = "drawer",
 }: {
-  discountCodes: CartApiQueryFragment["discountCodes"];
+  discountCodes: CartData["discountCodes"];
   layout?: "page" | "drawer";
 }) {
   const { t } = useTranslation();
-  const cartAction = usePrefixPathWithLocale("/cart");
+  const { formProps, register } = useCartForm();
   const [code, setCode] = useState("");
-  const fetcher = useFetcher();
-  const submitted = Boolean(code && fetcher.state === "idle" && fetcher.data);
-  const success = Boolean(
-    submitted && discountCodes?.find((d) => d.code === code && d.applicable),
+  const [submitted, setSubmitted] = useState<string | null>(null);
+  const pending = useCart((state) => state.pending.discountCodes.size > 0);
+  const codeErrors = useCart((state) =>
+    submitted ? state.errors.discountCodes.get(submitted) : undefined,
   );
-  const error = submitted && !success;
-
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const discountCode = formData.get("discountCode") as string;
-    if (discountCode) {
-      // Merge new code with existing codes
-      const existingCodes = discountCodes.map((d) => d.code);
-      const updatedCodes = [...existingCodes, discountCode];
-
-      fetcher.submit(
-        {
-          [CartForm.INPUT_NAME]: JSON.stringify({
-            action: CartForm.ACTIONS.DiscountCodesUpdate,
-            inputs: {
-              discountCodes: updatedCodes,
-            },
-          }),
-        },
-        { method: "POST", action: cartAction },
-      );
-    }
-  }
+  // The store adds the code to the cart at once; Shopify then says whether it
+  // applies. Once settled, with no error for it, an applicable code applied.
+  const answered = Boolean(submitted) && !pending;
+  const success =
+    answered &&
+    !codeErrors?.userErrors.length &&
+    Boolean(
+      discountCodes?.find(
+        (d) =>
+          d.code.toLowerCase() === submitted?.toLowerCase() && d.applicable,
+      ),
+    );
+  const error = answered && !success;
 
   return (
     <Dialog.Portal>
@@ -157,7 +129,7 @@ export function DiscountDialog({
         onCloseAutoFocus={(e) => {
           e.preventDefault();
           setCode("");
-          fetcher.data = null;
+          setSubmitted(null);
         }}
         className={cn(
           "fixed z-50 overflow-hidden",
@@ -184,16 +156,33 @@ export function DiscountDialog({
           </Dialog.Close>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form
+          className="space-y-4"
+          {...formProps({
+            beforeSubmit: (event) => {
+              // An empty code, or one already on the cart, does nothing.
+              const trimmed = code.trim();
+              if (
+                !trimmed ||
+                discountCodes?.some(
+                  (d) => d.code.toLowerCase() === trimmed.toLowerCase(),
+                )
+              ) {
+                event.preventDefault();
+                return;
+              }
+              setSubmitted(trimmed);
+            },
+          })}
+        >
           <input
-            value={code}
+            {...register("discountCode", { value: code })}
             onChange={(e) => {
               setCode(e.target.value);
-              fetcher.data = null;
+              setSubmitted(null);
             }}
             className="w-full p-3 border border-line-subtle rounded-lg"
             type="text"
-            name="discountCode"
             placeholder={t("cart.discountCode")}
             required
           />
@@ -204,10 +193,10 @@ export function DiscountDialog({
             <Banner variant="error">{t("cart.invalidDiscount")}</Banner>
           )}
           <Button
-            type="submit"
+            {...register("discount-apply")}
             className="w-full border-0 py-[18px] leading-tight! [--spinner-duration:400ms]"
-            loading={fetcher.state !== "idle"}
-            disabled={fetcher.state !== "idle"}
+            loading={pending}
+            disabled={pending}
           >
             {t("cart.apply")}
           </Button>
@@ -218,51 +207,39 @@ export function DiscountDialog({
 }
 
 export function GiftCardDialog({
-  appliedGiftCards = [],
   layout = "drawer",
 }: {
-  appliedGiftCards: CartApiQueryFragment["appliedGiftCards"];
+  appliedGiftCards?: CartData["appliedGiftCards"];
   layout?: "page" | "drawer";
 }) {
   const { t } = useTranslation();
-  const cartAction = usePrefixPathWithLocale("/cart");
-  const appliedGiftCardCodes = useRef<string[]>([]);
+  const { refresh } = useCartActions();
   const [code, setCode] = useState("");
-  const fetcher = useFetcher();
-  const submitted = Boolean(code && fetcher.state === "idle" && fetcher.data);
-  const success = Boolean(
-    submitted &&
-    appliedGiftCards?.find((gc) =>
-      code.toLowerCase().endsWith(gc.lastCharacters),
-    ),
-  );
-  const error = submitted && !success;
+  const [status, setStatus] = useState<
+    "idle" | "applying" | "applied" | "failed"
+  >("idle");
+  const loading = status === "applying";
 
-  function saveAppliedCode(gcCode: string) {
-    const formattedCode = gcCode.replace(/\s/g, ""); // Remove spaces
-    if (!appliedGiftCardCodes.current.includes(formattedCode)) {
-      appliedGiftCardCodes.current.push(formattedCode);
-    }
-  }
-
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  // Hydrogen's cart handlers do not cover gift cards, so the code goes to the
+  // theme's endpoint, which says whether Shopify applied it, and the store is
+  // refreshed to show it.
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const giftCardCode = formData.get("giftCardCode") as string;
-    if (giftCardCode) {
-      fetcher.submit(
-        {
-          [CartForm.INPUT_NAME]: JSON.stringify({
-            action: CartForm.ACTIONS.GiftCardCodesUpdate,
-            inputs: {
-              giftCardCode,
-              giftCardCodes: appliedGiftCardCodes.current,
-            },
-          }),
-        },
-        { method: "POST", action: cartAction },
+    const giftCardCode = code.trim();
+    if (!giftCardCode || loading) {
+      return;
+    }
+    setStatus("applying");
+    try {
+      const { userErrors } = await postCartEndpoint<{ userErrors: unknown[] }>(
+        CART_GIFT_CARDS_PATH,
+        { intent: "add", giftCardCodes: [giftCardCode] },
       );
-      saveAppliedCode(giftCardCode);
+      setStatus(userErrors.length ? "failed" : "applied");
+      refresh();
+    } catch (error) {
+      console.error("[cart] gift card could not be applied:", error);
+      setStatus("failed");
     }
   }
 
@@ -273,7 +250,7 @@ export function GiftCardDialog({
         onCloseAutoFocus={(e) => {
           e.preventDefault();
           setCode("");
-          fetcher.data = null;
+          setStatus("idle");
         }}
         className={cn(
           "fixed z-50 overflow-hidden",
@@ -309,21 +286,21 @@ export function GiftCardDialog({
             value={code}
             onChange={(e) => {
               setCode(e.target.value);
-              fetcher.data = null;
+              setStatus("idle");
             }}
             required
           />
-          {success && (
+          {status === "applied" && (
             <Banner variant="success">{t("cart.giftCardApplied")}</Banner>
           )}
-          {error && (
+          {status === "failed" && (
             <Banner variant="error">{t("cart.invalidGiftCard")}</Banner>
           )}
           <Button
             type="submit"
             className="w-full py-[18px] leading-tight! [--spinner-duration:400ms]"
-            loading={fetcher.state !== "idle"}
-            disabled={fetcher.state !== "idle"}
+            loading={loading}
+            disabled={loading}
           >
             {t("cart.apply")}
           </Button>

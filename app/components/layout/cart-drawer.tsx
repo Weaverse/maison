@@ -1,68 +1,28 @@
 import { ShoppingBagIcon, XIcon } from "@phosphor-icons/react";
 import * as Dialog from "@radix-ui/react-dialog";
-import {
-  type CartReturn,
-  useAnalytics,
-  useOptimisticCart,
-} from "@shopify/hydrogen";
-import type { CartCost } from "@shopify/hydrogen/storefront-api-types";
+import { useAnalytics } from "@shopify/hydrogen";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { AnimatePresence, motion } from "framer-motion";
-import { Suspense, useState } from "react";
-import { Await, useRouteLoaderData } from "react-router";
-import type { CartApiQueryFragment } from "storefront-api.generated";
+import { useState } from "react";
 import { B2BPricingProvider } from "~/components/cart/b2b-cart-pricing";
 import { Cart } from "~/components/cart/cart";
+import { useCartData } from "~/components/cart/cart-store";
 import { FreeShippingProgressBar } from "~/components/cart/free-shipping-progress-bar";
-import Link from "~/components/link";
-import type { RootLoader } from "~/root";
 
 export let toggleCartDrawer = (_open: boolean) => {
   /* */
 };
 
 export function CartDrawer() {
-  const rootData = useRouteLoaderData<RootLoader>("root");
   const [open, setOpen] = useState(false);
   toggleCartDrawer = setOpen;
-
-  return (
-    <Suspense
-      fallback={
-        <Link
-          to="/cart"
-          className="relative flex h-8 w-8 items-center justify-center focus:ring-border"
-        >
-          <ShoppingBagIcon className="h-5 w-5" />
-        </Link>
-      }
-    >
-      <Await resolve={rootData?.cart}>
-        {(cart) => (
-          <CartDrawerContent
-            originalCart={cart as CartApiQueryFragment | null}
-            open={open}
-            setOpen={setOpen}
-          />
-        )}
-      </Await>
-    </Suspense>
-  );
-}
-
-function CartDrawerContent({
-  originalCart,
-  open,
-  setOpen,
-}: {
-  originalCart: CartApiQueryFragment | null;
-  open: boolean;
-  setOpen: (open: boolean) => void;
-}) {
   const { publish } = useAnalytics();
   const { t } = useTranslation();
-  const cart = useOptimisticCart<CartApiQueryFragment>(originalCart);
+  // The store renders on the server with the cart the root loader read, so
+  // the count needs no fallback while it loads.
+  const cart = useCartData();
+  const totalQuantity = cart.totalQuantity ?? 0;
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -71,7 +31,7 @@ function CartDrawerContent({
         className="relative flex h-8 w-8 items-center justify-center focus:ring-border"
       >
         <ShoppingBagIcon className="h-5 w-5" />
-        {cart?.totalQuantity > 0 && (
+        {totalQuantity > 0 && (
           <div
             className={clsx(
               "cart-count",
@@ -80,7 +40,7 @@ function CartDrawerContent({
               "text-xs leading-none font-medium",
             )}
           >
-            <span>{cart.totalQuantity > 99 ? "99+" : cart.totalQuantity}</span>
+            <span>{totalQuantity > 99 ? "99+" : totalQuantity}</span>
           </div>
         )}
       </Dialog.Trigger>
@@ -103,14 +63,11 @@ function CartDrawerContent({
           {/* The bar and the cart both show money, so both read one set of
               prices. Wrapping here rather than inside `Cart` is what puts the
               bar inside it. */}
-          <B2BPricingProvider cart={originalCart}>
-            {cart?.totalQuantity > 0 && (
-              <FreeShippingProgressBar
-                cost={cart?.cost as CartCost}
-                className="px-5"
-              />
+          <B2BPricingProvider>
+            {totalQuantity > 0 && (
+              <FreeShippingProgressBar cost={cart.cost} className="px-5" />
             )}
-            <Cart layout="drawer" cart={cart as CartReturn} />
+            <Cart layout="drawer" />
           </B2BPricingProvider>
         </div>
       </AnimatedDrawer>

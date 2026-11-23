@@ -7,6 +7,7 @@ import { seoPayload } from "~/utils/seo.server";
 
 import { CACHE_DEFAULT } from "~/utils/cache";
 import { hasField, unwrapStorefront } from "~/utils/storefront";
+import { cartHandlers } from "~/.server/cart";
 /**
  * Load data necessary for rendering content above the fold. This is the critical data
  * needed to render the page. If it's unavailable, the whole page should 400 or 500 error.
@@ -29,11 +30,18 @@ export async function loadCriticalData({
     throw new Response("Unsupported locale", { status: 404 });
   }
 
-  const [layout, swatchesConfigs, weaverseTheme] = await Promise.all([
+  const [layout, swatchesConfigs, weaverseTheme, cart] = await Promise.all([
     getLayoutData(context),
     getSwatchesConfigs(context),
     // Add other queries here, so that they are loaded in parallel
     context.weaverse.loadThemeSettings(),
+    // Seeds the cart store (`CartProvider` in root.tsx), so the cart renders
+    // on the server. `request` carries only the cart this request may use
+    // (see `server.ts`). Without a cart cookie Hydrogen answers `{cart:
+    // null}` without asking Shopify.
+    cartHandlers
+      .get({ storefrontClient: context.storefront, request })
+      .then((result) => result.data),
   ]);
 
   const seo = seoPayload.root({ shop: layout.shop, url: request.url });
@@ -43,6 +51,7 @@ export async function loadCriticalData({
   return {
     layout,
     seo,
+    cart,
     shop: getShopAnalytics({
       storefront,
       publicStorefrontId: env.PUBLIC_STOREFRONT_ID,
@@ -78,11 +87,10 @@ export async function loadCriticalData({
  * Make sure to not throw any errors here, as it will cause the page to 500.
  */
 export function loadDeferredData({ context }: LoaderFunctionArgs) {
-  const { cart, customerAccount } = context;
+  const { customerAccount } = context;
 
   return {
     isLoggedIn: customerAccount.isLoggedIn(),
-    cart: cart.get(),
   };
 }
 

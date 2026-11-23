@@ -1,7 +1,4 @@
-import type {
-  CartCost,
-  CurrencyCode,
-} from "@shopify/hydrogen/storefront-api-types";
+import type { CurrencyCode } from "@shopify/hydrogen/storefront-api-types";
 import {
   useThemeSettings,
   useTranslation,
@@ -11,7 +8,8 @@ import { useB2BPricing } from "~/components/cart/b2b-cart-pricing";
 import { Money } from "~/components/money";
 
 interface FreeShippingProgressBarProps {
-  cost: CartCost;
+  /** The cart store's `cost`; only the subtotal is read. */
+  cost: { subtotalAmount?: { amount: string; currencyCode: string } | null };
   className?: string;
 }
 

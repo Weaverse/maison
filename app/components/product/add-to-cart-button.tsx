@@ -1,152 +1,76 @@
-import type {
-  OptimisticCartLineInput,
-  ShopifyAddToCartPayload,
-  ShopifyPageViewPayload,
-} from "@shopify/hydrogen";
-import {
-  AnalyticsEventName,
-  CartForm,
-  getClientBrowserParameters,
-  sendShopifyAnalytics,
-} from "@shopify/hydrogen";
-import { useEffect, useMemo } from "react";
-import type { FetcherWithComponents } from "react-router";
-import { useMatches } from "react-router";
+import { useState } from "react";
 import { Button } from "~/components/button";
+import {
+  addCartLines,
+  type CartLineAddition,
+} from "~/components/cart/cart-store";
 import { toggleCartDrawer } from "~/components/layout/cart-drawer";
-import { usePrefixPathWithLocale } from "~/hooks/use-prefix-path-with-locale";
 import { cn } from "~/utils/cn";
-import { DEFAULT_LOCALE } from "~/utils/const";
 
+/**
+ * Adds `lines` to the cart through the cart store, and opens the drawer.
+ *
+ * Classic Hydrogen posted a `CartForm` to the theme's `/cart` action and sent
+ * Shopify's add-to-cart analytics from this component. Hydrogen 2026.10 adds
+ * through Standard Actions, which the cart store projects at once, and its
+ * analytics report every confirmed cart change, adds included, so the
+ * component no longer sends its own. `analytics` is still accepted so callers
+ * do not change, and ignored.
+ */
 export function AddToCartButton({
   children,
   lines,
   className = "",
   width = "full",
   disabled,
-  analytics,
+  analytics: _analytics,
   ...props
 }: {
   children: React.ReactNode;
-  lines: OptimisticCartLineInput[];
+  lines: (CartLineAddition & Record<string, unknown>)[];
   className?: string;
   width?: "auto" | "full";
   disabled?: boolean;
   analytics?: unknown;
   [key: string]: any;
 }) {
-  const cartAction = usePrefixPathWithLocale("/cart");
+  const [adding, setAdding] = useState(false);
+
+  async function add() {
+    // The drawer opens on the click, as before; the line shows in it at once
+    // because the store projects it before Shopify answers.
+    toggleCartDrawer(true);
+    setAdding(true);
+    try {
+      await addCartLines(
+        lines.map(({ merchandiseId, quantity, sellingPlanId, attributes }) => ({
+          merchandiseId,
+          quantity,
+          ...(sellingPlanId ? { sellingPlanId } : {}),
+          ...(attributes ? { attributes } : {}),
+        })),
+      );
+    } catch (error) {
+      // The store reports a refused line in its cart errors; this catches the
+      // runtime not being ready, which nothing else would surface.
+      console.error("[cart] add to cart failed:", error);
+    } finally {
+      setAdding(false);
+    }
+  }
+
   return (
-    <CartForm
-      route={cartAction}
-      inputs={{ lines }}
-      action={CartForm.ACTIONS.LinesAdd}
+    <Button
+      type="button"
+      className={cn(
+        "hover:bg-(--btn-primary-bg) hover:text-(--btn-primary-text)",
+        className,
+      )}
+      disabled={disabled ?? adding}
+      onClick={add}
+      {...props}
     >
-      {(fetcher: FetcherWithComponents<any>) => {
-        return (
-          <AddToCartAnalytics fetcher={fetcher}>
-            <input
-              type="hidden"
-              name="analytics"
-              value={JSON.stringify(analytics)}
-            />
-            <Button
-              type="submit"
-              className={cn(
-                "hover:bg-(--btn-primary-bg) hover:text-(--btn-primary-text)",
-                className,
-              )}
-              disabled={disabled ?? fetcher.state !== "idle"}
-              onClick={() => toggleCartDrawer(true)}
-              {...props}
-            >
-              {children || "Add to cart"}
-            </Button>
-          </AddToCartAnalytics>
-        );
-      }}
-    </CartForm>
+      {children || "Add to cart"}
+    </Button>
   );
-}
-
-function usePageAnalytics({ hasUserConsent }: { hasUserConsent: boolean }) {
-  const matches = useMatches();
-
-  return useMemo(() => {
-    const data: Record<string, unknown> = {};
-    for (const match of matches) {
-      const eventData = match?.data as Record<string, unknown>;
-      if (eventData) {
-        eventData.analytics && Object.assign(data, eventData.analytics);
-        const selectedLocale =
-          (eventData.selectedLocale as typeof DEFAULT_LOCALE) || DEFAULT_LOCALE;
-        Object.assign(data, {
-          currency: selectedLocale.currency,
-          acceptedLanguage: selectedLocale.language,
-        });
-      }
-    }
-
-    return {
-      ...data,
-      hasUserConsent,
-    } as unknown as ShopifyPageViewPayload;
-  }, [matches, hasUserConsent]);
-}
-
-export function AddToCartAnalytics({
-  fetcher,
-  children,
-}: {
-  fetcher: FetcherWithComponents<any>;
-  children: React.ReactNode;
-}) {
-  const fetcherData = fetcher.data;
-  const formData = fetcher.formData;
-  const pageAnalytics = usePageAnalytics({ hasUserConsent: true });
-
-  useEffect(() => {
-    if (formData) {
-      const cartData: Record<string, unknown> = {};
-      const cartInputs = CartForm.getFormInput(formData);
-
-      try {
-        if (cartInputs.inputs.analytics) {
-          const dataInForm: unknown = JSON.parse(
-            String(cartInputs.inputs.analytics),
-          );
-          Object.assign(cartData, dataInForm);
-        }
-      } catch {
-        // do nothing
-      }
-
-      if (Object.keys(cartData).length && fetcherData) {
-        const addToCartPayload: ShopifyAddToCartPayload = {
-          ...getClientBrowserParameters(),
-          ...pageAnalytics,
-          ...cartData,
-          cartId: fetcherData.cart.id,
-        };
-
-        const hasSubscription =
-          Array.isArray(cartInputs.inputs.lines) &&
-          cartInputs.inputs.lines.some((line: any) => line.sellingPlanId);
-
-        if (hasSubscription) {
-          sendShopifyAnalytics({
-            eventName: "subscription_added_to_cart" as any,
-            payload: addToCartPayload,
-          });
-        } else {
-          sendShopifyAnalytics({
-            eventName: AnalyticsEventName.ADD_TO_CART,
-            payload: addToCartPayload,
-          });
-        }
-      }
-    }
-  }, [fetcherData, formData, pageAnalytics]);
-
-  return <>{children}</>;
 }

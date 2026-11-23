@@ -43,6 +43,7 @@ import { loadCriticalData, loadDeferredData } from "./utils/root.server";
 import { GlobalStyle } from "./weaverse/style";
 import { type SeoConfig, getSeoMeta } from "~/utils/seo-meta";
 import { useNonce } from "~/utils/nonce";
+import { CartProvider } from "~/components/cart/cart-store";
 
 export type RootLoader = typeof loader;
 
@@ -127,6 +128,14 @@ function RootLayout({ children }: { children: React.ReactNode }) {
             __html: "window.Shopify = window.Shopify || {};",
           }}
         />
+        {/* Shopify's Standard Actions runtime: the cart store sends every cart
+            change through it. `ShopifyScripts` will load it with the rest of
+            Shopify's scripts once analytics moves over. */}
+        <script
+          type="module"
+          nonce={nonce}
+          src="https://cdn.shopify.com/storefront/standard-actions.js"
+        />
         <link rel="stylesheet" href={styles} />
         <Meta />
         <Links />
@@ -142,33 +151,33 @@ function RootLayout({ children }: { children: React.ReactNode }) {
         className="bg-background text-body antialiased opacity-100! transition-opacity duration-300"
       >
         {data ? (
-          <Analytics.Provider
-            cart={data.cart}
-            shop={data.shop}
-            consent={data.consent}
-          >
-            <B2BLocationProvider>
-              <TooltipProvider disableHoverableContent>
-                <div
-                  className="flex min-h-screen flex-col"
-                  key={`${locale.language}-${locale.country}`}
-                >
-                  <div className="">
-                    <a href="#mainContent" className="sr-only">
-                      {t("accessibility.skipToContent")}
-                    </a>
+          <Analytics.Provider shop={data.shop} consent={data.consent}>
+            {/* Seeded with the cart the root loader read, so the cart and its
+                count render on the server and do not flicker in. */}
+            <CartProvider initialData={data.cart}>
+              <B2BLocationProvider>
+                <TooltipProvider disableHoverableContent>
+                  <div
+                    className="flex min-h-screen flex-col"
+                    key={`${locale.language}-${locale.country}`}
+                  >
+                    <div className="">
+                      <a href="#mainContent" className="sr-only">
+                        {t("accessibility.skipToContent")}
+                      </a>
+                    </div>
+                    <ScrollingAnnouncement />
+                    <Header />
+                    <main id="mainContent" className="grow">
+                      {children}
+                    </main>
+                    <Footer />
                   </div>
-                  <ScrollingAnnouncement />
-                  <Header />
-                  <main id="mainContent" className="grow">
-                    {children}
-                  </main>
-                  <Footer />
-                </div>
-                {shouldShowNewsletterPopup && <NewsletterPopup />}
-                <B2BLocationSelector />
-              </TooltipProvider>
-            </B2BLocationProvider>
+                  {shouldShowNewsletterPopup && <NewsletterPopup />}
+                  <B2BLocationSelector />
+                </TooltipProvider>
+              </B2BLocationProvider>
+            </CartProvider>
             <CustomAnalytics />
           </Analytics.Provider>
         ) : (

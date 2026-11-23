@@ -5,26 +5,16 @@ import {
   TagIcon,
   TrashIcon,
 } from "@phosphor-icons/react";
-import {
-  CartForm,
-  type OptimisticCart,
-  OptimisticInput,
-  useOptimisticCart,
-  useOptimisticData,
-} from "@shopify/hydrogen";
-import type {
-  CartLineUpdateInput,
-  CurrencyCode,
-} from "@shopify/hydrogen/storefront-api-types";
+import type { SetButtonAttributes } from "@shopify/hydrogen";
+import type { CurrencyCode } from "@shopify/hydrogen/storefront-api-types";
 import {
   useThemeSettings,
   useTranslation,
 } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
-import { useFetcher, useRevalidator } from "react-router";
+import { useFetcher } from "react-router";
 import useScroll from "react-use/esm/useScroll";
-import type { CartApiQueryFragment } from "storefront-api.generated";
 import { Button } from "~/components/button";
 import {
   B2BPricingProvider,
@@ -35,9 +25,15 @@ import {
   useProductRecalculating,
 } from "~/components/cart/b2b-cart-pricing";
 import {
-  LineRemoveFetchers,
-  lineRemoveFetcherKey,
-} from "~/components/cart/line-remove";
+  type CartData,
+  type CartLine,
+  isOptimisticLine,
+  useCart,
+  useCartActions,
+  useCartData,
+  useCartForm,
+  useLinePending,
+} from "~/components/cart/cart-store";
 import { SubscriptionIcon } from "~/components/icons";
 import { Image } from "~/components/image";
 import { Link } from "~/components/link";
@@ -59,46 +55,38 @@ import {
 } from "./checkout-result";
 import { Money } from "~/components/money";
 
-type CartLine = OptimisticCart<CartApiQueryFragment>["lines"]["nodes"][0];
 type Layouts = "page" | "drawer";
 
+/**
+ * The cart, in the drawer or on the cart page, read from the cart store.
+ *
+ * The store already includes changes Shopify has not confirmed, so a removed
+ * line leaves and a new quantity shows the moment the buyer acts. B2B pricing
+ * reads the confirmed cart itself (`B2BPricingProvider`).
+ */
 export function Cart({
   layout,
   onClose,
-  cart: originalCart,
 }: {
   layout: Layouts;
   onClose?: () => void;
-  cart: CartApiQueryFragment;
 }) {
-  const cart = useOptimisticCart<CartApiQueryFragment>(originalCart);
+  const cart = useCartData();
+  const loading = useCart((state) => state.loading);
   const linesCount = Boolean(cart?.lines?.nodes?.length || 0);
-  const cartHasItems = Boolean(cart) && cart.totalQuantity > 0;
+  const cartHasItems = Boolean(cart) && (cart.totalQuantity ?? 0) > 0;
 
   return (
-    // `originalCart`, not the optimistic one: pricing may only be asked for a
-    // cart the server has already accepted.
-    <B2BPricingProvider cart={originalCart}>
-      {/* Outside `CartDetails`, which the optimistic cart unmounts the moment
-          the last line goes — taking with it any hold placed inside it. */}
-      <LineRemoveFetchers
-        lineIds={(originalCart?.lines?.nodes ?? []).map((line) => line.id)}
-      />
+    <B2BPricingProvider>
       {cartHasItems && <CartDetails cart={cart} layout={layout} />}
-      {!cartHasItems && !linesCount && (
+      {!(loading || cartHasItems || linesCount) && (
         <CartEmpty onClose={onClose} layout={layout} />
       )}
     </B2BPricingProvider>
   );
 }
 
-function CartDetails({
-  layout,
-  cart,
-}: {
-  layout: Layouts;
-  cart: OptimisticCart<CartApiQueryFragment>;
-}) {
+function CartDetails({ layout, cart }: { layout: Layouts; cart: CartData }) {
   const { enableDiscountCode } = useThemeSettings();
   const content = (
     <div
@@ -211,7 +199,7 @@ function CartCheckoutActions({
   checkoutTracker.current = scoped.tracker;
   const result = scoped.result;
   const working = fetcher.state !== "idle";
-  const revalidator = useRevalidator();
+  const { refresh } = useCartActions();
 
   function handleCheckoutSubmit() {
     // Ignore the fetcher's earlier response while a new request is pending.
@@ -238,9 +226,9 @@ function CartCheckoutActions({
     // what makes the cart able to say which rule, since the figures on screen
     // were worked out for a cart that no longer exists.
     if (result?.status === "limits") {
-      revalidator.revalidate();
+      refresh();
     }
-  }, [result, repriced, revalidator.revalidate]);
+  }, [result, repriced, refresh]);
 
   if (!checkoutUrl) {
     return null;
@@ -391,11 +379,6 @@ function CartCheckoutActions({
   );
 }
 
-type OptimisticData = {
-  action?: string;
-  quantity?: number;
-};
-
 function CartLineItem({
   line,
   layout,
@@ -405,8 +388,6 @@ function CartLineItem({
   layout: Layouts;
   className?: string;
 }) {
-  const optimisticData = useOptimisticData<OptimisticData>(line?.id);
-
   if (!line?.id) {
     return null;
   }
@@ -444,11 +425,6 @@ function CartLineItem({
         layout === "page" ? "gap-3.5 not-last:pb-6 sm:gap-4" : "gap-3 sm:gap-4",
         className,
       )}
-      style={{
-        // Hide the line item if the optimistic data action is remove
-        // Do not remove the form from the DOM
-        display: optimisticData?.action === "remove" ? "none" : "flex",
-      }}
     >
       <div className="relative shrink-0">
         {image && (
@@ -549,26 +525,21 @@ function ItemRemoveButton({
   className?: string;
 }) {
   const { t } = useTranslation();
-  const cartAction = usePrefixPathWithLocale("/cart");
+  const { formProps, register } = useCartForm();
   return (
-    <CartForm
-      route={cartAction}
-      action={CartForm.ACTIONS.LinesRemove}
-      inputs={{ lineIds: [lineId] }}
-      fetcherKey={lineRemoveFetcherKey(lineId)}
-    >
+    <form {...formProps()}>
+      <input type="hidden" {...register("lineId", { value: lineId })} />
       <button
         className={clsx(
           "flex h-8 w-8 items-center justify-center border-none",
           className,
         )}
-        type="submit"
+        {...register("remove")}
       >
         <span className="sr-only">{t("cart.removeItem")}</span>
         <TrashIcon aria-hidden="true" className="h-4 w-4" />
       </button>
-      <OptimisticInput id={lineId} data={{ action: "remove" }} />
-    </CartForm>
+    </form>
   );
 }
 
@@ -579,18 +550,18 @@ function CartLineQuantityAdjust({
   line: CartLine;
   layout: Layouts;
 }) {
-  const cartAction = usePrefixPathWithLocale("/cart");
-  const optimisticId = line?.id;
-  const optimisticData = useOptimisticData<OptimisticData>(optimisticId);
-  // Keyed to the line, like `UpdateCartButton`'s own form, so a typed quantity
-  // and a tapped one are the same kind of event to everything downstream.
-  const quantityFetcher = useFetcher({ key: optimisticId });
+  const lineId = line?.id;
   // Called here rather than after the guard below, because a hook cannot sit
   // behind an early return.
-  const b2bLine = useB2BLinePrice(optimisticId);
+  const b2bLine = useB2BLinePrice(lineId);
+  const { formProps, register } = useCartForm();
+  const typedForm = useRef<HTMLFormElement>(null);
+  const typedQuantity = useRef<HTMLInputElement>(null);
+  const typedSubmit = useRef<HTMLButtonElement>(null);
   const [inputValue, setInputValue] = useState("");
 
-  const optimisticQuantity = optimisticData?.quantity || line?.quantity;
+  // The store's cart already carries the quantity the buyer last asked for.
+  const optimisticQuantity = line?.quantity;
 
   // Sync input value with optimisticQuantity changes
   useEffect(() => {
@@ -603,7 +574,9 @@ function CartLineQuantityAdjust({
     return null;
   }
 
-  const { id: lineId, isOptimistic, merchandise } = line;
+  const { merchandise } = line;
+  // A line the store added before Shopify answered has no real id to update.
+  const isOptimistic = isOptimisticLine(line);
 
   // Two rules can bind this line at once, so the stepper obeys both. Reading
   // only `merchandise.quantityRule` is what left the cart stepping in ones
@@ -650,29 +623,17 @@ function CartLineQuantityAdjust({
     newQuantity = allowedQuantity(newQuantity, increment, minimum);
     setInputValue(String(newQuantity));
 
-    if (newQuantity !== optimisticQuantity) {
-      const formData = new FormData();
-      formData.append(
-        CartForm.INPUT_NAME,
-        JSON.stringify({
-          action: CartForm.ACTIONS.LinesUpdate,
-          inputs: { lines: [{ id: lineId, quantity: newQuantity }] },
-        }),
-      );
-      // The same two fields `OptimisticInput` puts in the stepper's form, so
-      // the number on screen moves the moment it is typed rather than waiting
-      // for Shopify.
-      formData.append("optimistic-identifier", lineId);
-      formData.append(
-        "optimistic-data",
-        JSON.stringify({ quantity: newQuantity }),
-      );
-      // Through a fetcher, not a bare `fetch`. A bare one does reach Shopify,
-      // but React Router never learns of it: no revalidation, so the loaders
-      // keep serving the old cart, and no optimistic update, so the stepper
-      // keeps showing the old number. The quantity only appeared to apply
-      // after the drawer was closed and opened again.
-      quantityFetcher.submit(formData, { method: "POST", action: cartAction });
+    if (
+      newQuantity !== optimisticQuantity &&
+      typedForm.current &&
+      typedQuantity.current
+    ) {
+      // Through the store's form, like the stepper, so the number on screen
+      // moves the moment it is typed and the store reconciles it with Shopify.
+      // The snapped value goes in the form's hidden quantity, not the visible
+      // input, which keeps what the buyer typed until the blur.
+      typedQuantity.current.value = String(newQuantity);
+      typedForm.current.requestSubmit(typedSubmit.current);
     }
   }
 
@@ -708,27 +669,23 @@ function CartLineQuantityAdjust({
           layout === "drawer" && "min-w-0",
         )}
       >
-        <UpdateCartButton lines={[{ id: lineId, quantity: prevQuantity }]}>
-          <button
-            type="submit"
-            name="decrease-quantity"
-            aria-label={`Decrease quantity by ${increment}`}
-            className="flex h-full shrink-0 items-center justify-center px-4 transition disabled:cursor-not-allowed disabled:text-body-subtle"
-            value={prevQuantity}
-            disabled={optimisticQuantity <= minimum || isOptimistic}
-            title={
-              optimisticQuantity <= minimum
-                ? `Minimum quantity is ${minimum}`
-                : ""
-            }
-          >
-            <MinusIcon className="size-4" aria-hidden="true" />
-            <OptimisticInput
-              id={optimisticId}
-              data={{ quantity: prevQuantity }}
-            />
-          </button>
-        </UpdateCartButton>
+        <SetQuantityForm lineId={lineId} quantity={prevQuantity}>
+          {(submitProps) => (
+            <button
+              {...submitProps}
+              aria-label={`Decrease quantity by ${increment}`}
+              className="flex h-full shrink-0 items-center justify-center px-4 transition disabled:cursor-not-allowed disabled:text-body-subtle"
+              disabled={optimisticQuantity <= minimum || isOptimistic}
+              title={
+                optimisticQuantity <= minimum
+                  ? `Minimum quantity is ${minimum}`
+                  : ""
+              }
+            >
+              <MinusIcon className="size-4" aria-hidden="true" />
+            </button>
+          )}
+        </SetQuantityForm>
 
         <input
           type="number"
@@ -745,48 +702,65 @@ function CartLineQuantityAdjust({
           max={maximum || undefined}
           disabled={isOptimistic}
         />
+        {/* The typed quantity's own form, submitted on blur with the snapped
+            value. Kept apart from the visible input so the store only ever
+            sees a quantity the rules allow. */}
+        <form {...formProps()} ref={typedForm} hidden>
+          <input type="hidden" {...register("lineId", { value: lineId })} />
+          <input
+            type="hidden"
+            ref={typedQuantity}
+            name="quantity"
+            defaultValue={String(optimisticQuantity)}
+          />
+          <button ref={typedSubmit} {...register("set")} />
+        </form>
 
-        <UpdateCartButton lines={[{ id: lineId, quantity: nextQuantity }]}>
-          <button
-            type="submit"
-            className="flex h-full shrink-0 items-center justify-center px-4 transition disabled:cursor-not-allowed disabled:text-body-subtle"
-            name="increase-quantity"
-            value={nextQuantity}
-            aria-label={`Increase quantity by ${increment}`}
-            disabled={isOptimistic || isAtMaximum}
-            title={isAtMaximum ? `Maximum quantity is ${maximum}` : ""}
-          >
-            <PlusIcon className="size-4" aria-hidden="true" />
-            <OptimisticInput
-              id={optimisticId}
-              data={{ quantity: nextQuantity }}
-            />
-          </button>
-        </UpdateCartButton>
+        <SetQuantityForm lineId={lineId} quantity={nextQuantity}>
+          {(submitProps) => (
+            <button
+              {...submitProps}
+              className="flex h-full shrink-0 items-center justify-center px-4 transition disabled:cursor-not-allowed disabled:text-body-subtle"
+              aria-label={`Increase quantity by ${increment}`}
+              disabled={isOptimistic || isAtMaximum}
+              title={isAtMaximum ? `Maximum quantity is ${maximum}` : ""}
+            >
+              <PlusIcon className="size-4" aria-hidden="true" />
+            </button>
+          )}
+        </SetQuantityForm>
       </div>
     </>
   );
 }
 
-function UpdateCartButton({
+/**
+ * A stepper button: sets the line to `quantity`.
+ *
+ * Hydrogen's `increase`/`decrease` move a line by one, but a quantity rule
+ * can require steps of five, so each button sets the exact quantity the rule
+ * allows next. `set` with the line and that quantity is the store's own
+ * contract, so the change is optimistic, scoped to this line, and rolled back
+ * if Shopify refuses it.
+ */
+function SetQuantityForm({
+  lineId,
+  quantity,
   children,
-  lines,
 }: {
-  children: React.ReactNode;
-  lines: CartLineUpdateInput[];
+  lineId: string;
+  quantity: number;
+  children: (
+    submitProps: Omit<SetButtonAttributes, "hidden"> & { hidden: false },
+  ) => React.ReactNode;
 }) {
-  const cartAction = usePrefixPathWithLocale("/cart");
+  const { formProps, register } = useCartForm();
   return (
-    <CartForm
-      route={cartAction}
-      action={CartForm.ACTIONS.LinesUpdate}
-      fetcherKey={lines[0]?.id}
-      inputs={{
-        lines,
-      }}
-    >
-      {children}
-    </CartForm>
+    <form {...formProps()} className="flex">
+      <input type="hidden" {...register("lineId", { value: lineId })} />
+      <input type="hidden" {...register("quantity", { value: quantity })} />
+      {children({ ...register("set"), hidden: false })}
+    </form>
   );
 }
 
@@ -873,9 +847,7 @@ function CartLinePrice({
   className?: string;
   [key: string]: any;
 }) {
-  let fetcher = useFetcher({
-    key: line.id,
-  });
+  const pending = useLinePending(line.id);
   const b2bPrice = useB2BLinePrice(line.id);
   const { state: b2bState } = useB2BPricing();
   const { saleBadgeColor } = useThemeSettings();
@@ -888,14 +860,15 @@ function CartLinePrice({
     return null;
   }
 
-  // The theme's own spinner follows this line's fetcher, so it covers only the
-  // line the buyer touched and stops as soon as Shopify answers. Under B2B
+  // The theme's own spinner follows this line's pending change in the cart
+  // store, so it covers only the line the buyer touched and stops as soon as
+  // Shopify answers. Under B2B
   // pricing that is the wrong shape twice over: the wait continues while
   // B2Bridge reprices, and it reprices every variant of the product, not this
   // line alone. One signal drives the whole line instead — otherwise this one
   // fires first and the saving's placeholder follows it, which reads as two
   // separate things loading.
-  if (!pricedByB2Bridge && fetcher.state !== "idle") {
+  if (!pricedByB2Bridge && pending) {
     const pendingMoney =
       priceType === "regular"
         ? line.cost.totalAmount
