@@ -1,10 +1,13 @@
-import { createSchema, type HydrogenComponentProps } from "@weaverse/hydrogen";
+import {
+  createSchema,
+  type WeaverseComponentProps,
+} from "@weaverse/hydrogen/react-router";
 import { useLoaderData, useSearchParams } from "react-router";
 import { SellingPlanSelector } from "~/components/product/selling-plan-selector";
 import type { loader as productRouteLoader } from "~/routes/($locale).products.$productHandle";
 import { isCombinedListing } from "~/utils/combined-listings";
 
-interface ProductSubscriptionSelectorProps extends HydrogenComponentProps {
+interface ProductSubscriptionSelectorProps extends WeaverseComponentProps {
   ref: React.Ref<HTMLDivElement>;
 }
 

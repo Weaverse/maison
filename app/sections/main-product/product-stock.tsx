@@ -2,7 +2,10 @@ import {
   getAdjacentAndFirstAvailableVariants,
   useOptimisticVariant,
 } from "@shopify/hydrogen";
-import { createSchema, type HydrogenComponentProps } from "@weaverse/hydrogen";
+import {
+  createSchema,
+  type WeaverseComponentProps,
+} from "@weaverse/hydrogen/react-router";
 import { useLoaderData } from "react-router";
 import type { loader as productRouteLoader } from "~/routes/($locale).products.$productHandle";
 
@@ -18,7 +21,7 @@ const DotIcon = () => (
   </svg>
 );
 
-interface ProductStockProps extends HydrogenComponentProps {
+interface ProductStockProps extends WeaverseComponentProps {
   ref: React.Ref<HTMLDivElement>;
 }
 

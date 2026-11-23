@@ -1,6 +1,6 @@
 import { CircleNotchIcon, TagIcon, XIcon } from "@phosphor-icons/react";
 import { CartForm, Money, type OptimisticCart } from "@shopify/hydrogen";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import { useEffect, useState } from "react";
 import { useFetcher } from "react-router";
 import type { CartApiQueryFragment } from "storefront-api.generated";

@@ -10,7 +10,10 @@ import {
   type OptimisticCart,
   useOptimisticCart,
 } from "@shopify/hydrogen";
-import { useThemeSettings, useTranslation } from "@weaverse/hydrogen";
+import {
+  useThemeSettings,
+  useTranslation,
+} from "@weaverse/hydrogen/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import type {

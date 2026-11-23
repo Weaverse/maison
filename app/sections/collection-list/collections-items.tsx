@@ -1,5 +1,8 @@
 import { Pagination } from "@shopify/hydrogen";
-import { createSchema, type HydrogenComponentProps } from "@weaverse/hydrogen";
+import {
+  createSchema,
+  type WeaverseComponentProps,
+} from "@weaverse/hydrogen/react-router";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
 import { useLoaderData } from "react-router";
@@ -45,7 +48,7 @@ const gridVariants = cva("grid w-full", {
 });
 
 interface CollectionsItemsProps
-  extends VariantProps<typeof gridVariants>, HydrogenComponentProps {
+  extends VariantProps<typeof gridVariants>, WeaverseComponentProps {
   prevButtonText: string;
   nextButtonText: string;
   imageAspectRatio: ImageAspectRatio;

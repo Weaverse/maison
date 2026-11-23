@@ -1,10 +1,10 @@
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   IMAGES_PLACEHOLDERS,
   useTranslation,
   type WeaverseVideo,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
 import { Image } from "~/components/image";
@@ -47,7 +47,7 @@ const variants = cva("mx-auto aspect-video w-full", {
 });
 
 interface VideoItemProps
-  extends VariantProps<typeof variants>, HydrogenComponentProps {
+  extends VariantProps<typeof variants>, WeaverseComponentProps {
   ref: React.Ref<HTMLIFrameElement>;
   video: WeaverseVideo;
   videoUrl: string;

@@ -3,7 +3,11 @@ import {
   PinterestLogoIcon,
   XLogoIcon,
 } from "@phosphor-icons/react";
-import { createSchema, isBrowser, useTranslation } from "@weaverse/hydrogen";
+import {
+  createSchema,
+  isBrowser,
+  useTranslation,
+} from "@weaverse/hydrogen/react-router";
 import { useLoaderData, useRouteLoaderData } from "react-router";
 import {
   FacebookShareButton,

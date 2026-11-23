@@ -1,5 +1,5 @@
-import type { HydrogenComponentProps } from "@weaverse/hydrogen";
-import { createSchema, useTranslation } from "@weaverse/hydrogen";
+import type { WeaverseComponentProps } from "@weaverse/hydrogen/react-router";
+import { createSchema, useTranslation } from "@weaverse/hydrogen/react-router";
 
 interface CompanyStoryContactData {
   address?: string;
@@ -8,7 +8,7 @@ interface CompanyStoryContactData {
 }
 
 interface CompanyStoryContactProps
-  extends HydrogenComponentProps, CompanyStoryContactData {
+  extends WeaverseComponentProps, CompanyStoryContactData {
   ref?: React.Ref<HTMLDivElement>;
 }
 

@@ -3,7 +3,10 @@ import type {
   CartCost,
   CurrencyCode,
 } from "@shopify/hydrogen/storefront-api-types";
-import { useThemeSettings, useTranslation } from "@weaverse/hydrogen";
+import {
+  useThemeSettings,
+  useTranslation,
+} from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { useB2BPricing } from "~/components/cart/b2b-cart-pricing";
 

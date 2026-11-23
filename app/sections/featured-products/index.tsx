@@ -1,9 +1,9 @@
 import {
-  type ComponentLoaderArgs,
+  type WeaverseComponentLoaderArgs,
   createSchema,
   type WeaverseCollection,
   type WeaverseProduct,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import type {
   CollectionProductsQuery,
   FeaturedProductsQuery,
@@ -83,7 +83,7 @@ const PRODUCTS_BY_IDS_QUERY = `#graphql
 export type FeaturedProductsLoaderData = Awaited<ReturnType<typeof loader>>;
 
 export const loader = async (
-  args: ComponentLoaderArgs<FeaturedProductsData>,
+  args: WeaverseComponentLoaderArgs<FeaturedProductsData>,
 ) => {
   const { data, weaverse } = args;
   const { language, country } = weaverse.storefront.i18n;

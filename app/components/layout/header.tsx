@@ -1,5 +1,5 @@
 import { MagnifyingGlassIcon, UserIcon } from "@phosphor-icons/react";
-import { useThemeSettings } from "@weaverse/hydrogen";
+import { useThemeSettings } from "@weaverse/hydrogen/react-router";
 import { cva } from "class-variance-authority";
 import clsx from "clsx";
 import { Suspense, useSyncExternalStore } from "react";

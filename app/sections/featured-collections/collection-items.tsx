@@ -1,8 +1,8 @@
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   IMAGES_PLACEHOLDERS,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
 import type { CSSProperties } from "react";
@@ -89,7 +89,7 @@ interface CollectionItemsData
     VariantProps<typeof gridVariants>,
     Partial<OverlayProps>,
     Partial<LinkStyles>,
-    HydrogenComponentProps {
+    WeaverseComponentProps {
   ref?: React.Ref<HTMLDivElement>;
   layoutStyle?: LayoutStyle;
   contentPosition?: ContentPosition;

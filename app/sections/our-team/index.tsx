@@ -1,8 +1,8 @@
 import {
-  type ComponentLoaderArgs,
+  type WeaverseComponentLoaderArgs,
   createSchema,
   type WeaverseMetaObject,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import type { OurTeamQuery } from "storefront-api.generated";
 import { backgroundInputs } from "~/components/background-image";
 import { layoutInputs, Section, type SectionProps } from "~/components/section";
@@ -27,7 +27,9 @@ function OurTeam(props: OurTeamProps) {
   );
 }
 
-export const loader = async (args: ComponentLoaderArgs<OurTeamData>) => {
+export const loader = async (
+  args: WeaverseComponentLoaderArgs<OurTeamData>,
+) => {
   const { weaverse, data } = args;
   const { storefront } = weaverse;
   const { metaobject, membersCount } = data;

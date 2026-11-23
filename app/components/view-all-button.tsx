@@ -1,4 +1,7 @@
-import { createSchema, type HydrogenComponentProps } from "@weaverse/hydrogen";
+import {
+  createSchema,
+  type WeaverseComponentProps,
+} from "@weaverse/hydrogen/react-router";
 import { Link } from "~/components/link";
 
 export const ArrowRight = () => (
@@ -16,7 +19,7 @@ export const ArrowRight = () => (
   </svg>
 );
 
-interface ViewAllButtonProps extends HydrogenComponentProps {
+interface ViewAllButtonProps extends WeaverseComponentProps {
   text: string;
   link?: string;
   textColor?: string;

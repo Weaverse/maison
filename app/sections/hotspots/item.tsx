@@ -5,11 +5,11 @@ import {
   TagIcon,
 } from "@phosphor-icons/react";
 import {
-  type ComponentLoaderArgs,
+  type WeaverseComponentLoaderArgs,
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   type WeaverseProduct,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import type { CSSProperties } from "react";
 import type { ProductQuery } from "storefront-api.generated";
 import { PRODUCT_QUERY } from "~/graphql/queries";
@@ -29,7 +29,7 @@ export interface HotspotsItemData {
 
 interface HotspotsItemProps
   extends
-    HydrogenComponentProps<Awaited<ReturnType<typeof loader>>>,
+    WeaverseComponentProps<Awaited<ReturnType<typeof loader>>>,
     HotspotsItemData {
   ref: React.Ref<HTMLDivElement>;
 }
@@ -96,7 +96,9 @@ export default function HotspotsItem(props: HotspotsItemProps) {
   );
 }
 
-export const loader = async (args: ComponentLoaderArgs<HotspotsItemData>) => {
+export const loader = async (
+  args: WeaverseComponentLoaderArgs<HotspotsItemData>,
+) => {
   const { weaverse, data } = args;
   const { storefront } = weaverse;
   if (!data?.product) {

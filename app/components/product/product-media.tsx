@@ -1,6 +1,6 @@
 import { VideoCameraIcon } from "@phosphor-icons/react";
 import type { MoneyV2 } from "@shopify/hydrogen/storefront-api-types";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import { cva, type VariantProps } from "class-variance-authority";
 import clsx from "clsx";
 import { useEffect, useState } from "react";

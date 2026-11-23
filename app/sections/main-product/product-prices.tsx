@@ -5,15 +5,15 @@ import {
 } from "@shopify/hydrogen";
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   useTranslation,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import { useLoaderData, useSearchParams } from "react-router";
 import { VariantPrices } from "~/components/product/variant-prices";
 import type { loader as productRouteLoader } from "~/routes/($locale).products.$productHandle";
 import { isCombinedListing } from "~/utils/combined-listings";
 
-interface ProductPricesProps extends HydrogenComponentProps {
+interface ProductPricesProps extends WeaverseComponentProps {
   ref: React.Ref<HTMLDivElement>;
   showCompareAtPrice: boolean;
 }

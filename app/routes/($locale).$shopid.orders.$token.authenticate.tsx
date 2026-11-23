@@ -1,4 +1,4 @@
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import { type LoaderFunctionArgs, redirect } from "react-router";
 import type { GetShopPrimaryDomainQuery } from "storefront-api.generated";
 import invariant from "tiny-invariant";

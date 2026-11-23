@@ -1,5 +1,5 @@
 import { CartForm, useOptimisticCart } from "@shopify/hydrogen";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useFetcher, useFetchers } from "react-router";
 import type { CartApiQueryFragment } from "storefront-api.generated";

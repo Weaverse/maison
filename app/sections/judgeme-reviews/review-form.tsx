@@ -1,5 +1,5 @@
 import { CheckIcon, WarningCircleIcon } from "@phosphor-icons/react";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import type React from "react";
 import { useRef, useState } from "react";
 import { useLoaderData } from "react-router";

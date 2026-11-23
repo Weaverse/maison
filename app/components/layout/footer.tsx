@@ -6,7 +6,10 @@ import {
 } from "@phosphor-icons/react";
 
 import * as Accordion from "@radix-ui/react-accordion";
-import { useThemeSettings, useTranslation } from "@weaverse/hydrogen";
+import {
+  useThemeSettings,
+  useTranslation,
+} from "@weaverse/hydrogen/react-router";
 import { cva } from "class-variance-authority";
 import clsx from "clsx";
 import { useFetcher, useRouteLoaderData } from "react-router";

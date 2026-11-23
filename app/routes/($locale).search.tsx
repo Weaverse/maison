@@ -17,7 +17,10 @@ import type {
   ProductFilter,
   SearchSortKeys,
 } from "@shopify/hydrogen/storefront-api-types";
-import { useThemeSettings, useTranslation } from "@weaverse/hydrogen";
+import {
+  useThemeSettings,
+  useTranslation,
+} from "@weaverse/hydrogen/react-router";
 import { clsx } from "clsx";
 import { Suspense, useEffect, useState } from "react";
 import type { LoaderFunctionArgs, MetaArgs } from "react-router";

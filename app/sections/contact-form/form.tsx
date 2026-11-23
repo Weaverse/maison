@@ -1,8 +1,8 @@
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   useTranslation,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
 import { useFetcher } from "react-router";
@@ -36,7 +36,7 @@ const inputVariants = cva(
 type ContactResponse = { ok?: boolean; error?: string };
 
 interface ContactFormProps
-  extends VariantProps<typeof inputVariants>, HydrogenComponentProps {
+  extends VariantProps<typeof inputVariants>, WeaverseComponentProps {
   gap?: number;
   inputBorderColor?: string;
   inputBackgroundColor?: string;

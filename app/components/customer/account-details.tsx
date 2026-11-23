@@ -1,4 +1,4 @@
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import type { CustomerDetailsFragment } from "customer-account-api.generated";
 import { Link } from "~/components/link";
 

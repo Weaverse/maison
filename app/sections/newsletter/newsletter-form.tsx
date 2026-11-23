@@ -1,4 +1,7 @@
-import { createSchema, type HydrogenComponentProps } from "@weaverse/hydrogen";
+import {
+  createSchema,
+  type WeaverseComponentProps,
+} from "@weaverse/hydrogen/react-router";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
 import clsx from "clsx";
@@ -28,7 +31,7 @@ const inputVariants = cva("border max-w-full", {
 });
 
 interface NewsLetterInputProps
-  extends VariantProps<typeof inputVariants>, HydrogenComponentProps {
+  extends VariantProps<typeof inputVariants>, WeaverseComponentProps {
   width: number;
   placeholder: string;
   buttonText: string;

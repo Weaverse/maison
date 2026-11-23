@@ -1,13 +1,13 @@
 import { Money } from "@shopify/hydrogen";
 import type { ProductVariantComponent } from "@shopify/hydrogen/storefront-api-types";
 import {
-  type ComponentLoaderArgs,
+  type WeaverseComponentLoaderArgs,
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   IMAGES_PLACEHOLDERS,
   useTranslation,
   type WeaverseProduct,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import type { ProductQuery } from "storefront-api.generated";
 import { backgroundInputs } from "~/components/background-image";
 import { Button } from "~/components/button";
@@ -31,7 +31,7 @@ interface SingleProductData {
   thumbnailBorderRadius: number;
 }
 
-type SingleProductProps = HydrogenComponentProps<
+type SingleProductProps = WeaverseComponentProps<
   Awaited<ReturnType<typeof loader>>
 > &
   SingleProductData & {
@@ -195,7 +195,9 @@ export default function SingleProduct(props: SingleProductProps) {
   );
 }
 
-export const loader = async (args: ComponentLoaderArgs<SingleProductData>) => {
+export const loader = async (
+  args: WeaverseComponentLoaderArgs<SingleProductData>,
+) => {
   const { weaverse, data } = args;
   const { storefront } = weaverse;
   if (!data.product) {

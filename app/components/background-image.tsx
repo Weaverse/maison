@@ -1,5 +1,8 @@
 import { Image } from "@shopify/hydrogen";
-import type { InspectorGroup, WeaverseImage } from "@weaverse/hydrogen";
+import type {
+  InspectorGroup,
+  WeaverseImage,
+} from "@weaverse/hydrogen/react-router";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
 

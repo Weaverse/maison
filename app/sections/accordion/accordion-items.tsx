@@ -1,11 +1,11 @@
 import * as RadixAccordion from "@radix-ui/react-accordion";
 import type {
-  HydrogenComponentProps,
-  HydrogenComponentSchema,
-} from "@weaverse/hydrogen";
+  WeaverseComponentProps,
+  WeaverseComponentSchema,
+} from "@weaverse/hydrogen/react-router";
 import { useAnimation } from "~/hooks/use-animation";
 
-interface AccordionGroupProps extends HydrogenComponentProps {
+interface AccordionGroupProps extends WeaverseComponentProps {
   allowMultiple: boolean;
   gap?: number;
   ref?: React.Ref<HTMLDivElement>;
@@ -30,7 +30,7 @@ const AccordionGroup = (props: AccordionGroupProps) => {
 
 export default AccordionGroup;
 
-export const schema: HydrogenComponentSchema = {
+export const schema: WeaverseComponentSchema = {
   type: "accordion--items",
   title: "Accordion items",
   settings: [

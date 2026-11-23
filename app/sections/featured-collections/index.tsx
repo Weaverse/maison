@@ -1,8 +1,8 @@
 import {
-  type ComponentLoaderArgs,
+  type WeaverseComponentLoaderArgs,
   createSchema,
   type WeaverseCollection,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import type { CollectionsByIdsQuery } from "storefront-api.generated";
 import { backgroundInputs } from "~/components/background-image";
 import type { SectionProps } from "~/components/section";
@@ -73,7 +73,7 @@ export type FeaturedCollectionsLoaderData = Awaited<ReturnType<typeof loader>>;
 export const loader = async ({
   data,
   weaverse,
-}: ComponentLoaderArgs<FeaturedCollectionsData>) => {
+}: WeaverseComponentLoaderArgs<FeaturedCollectionsData>) => {
   const { language, country } = weaverse.storefront.i18n;
   const ids = data.collections?.map(
     (collection) => `gid://shopify/Collection/${collection.id}`,

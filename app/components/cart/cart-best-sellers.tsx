@@ -2,7 +2,7 @@ import type {
   Product,
   ProductSortKeys,
 } from "@shopify/hydrogen/storefront-api-types";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { useEffect, useId, useMemo } from "react";
 import { useFetcher } from "react-router";

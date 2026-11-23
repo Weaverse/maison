@@ -1,10 +1,13 @@
-import { createSchema, type HydrogenComponentProps } from "@weaverse/hydrogen";
+import {
+  createSchema,
+  type WeaverseComponentProps,
+} from "@weaverse/hydrogen/react-router";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
 import { clsx } from "clsx";
 
 export interface ParagraphProps
-  extends VariantProps<typeof variants>, Partial<HydrogenComponentProps> {
+  extends VariantProps<typeof variants>, Partial<WeaverseComponentProps> {
   ref?: React.Ref<HTMLParagraphElement | HTMLDivElement>;
   as?: "p" | "div";
   content: string;

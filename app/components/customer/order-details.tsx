@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, TagIcon } from "@phosphor-icons/react";
 import { Money } from "@shopify/hydrogen";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { useLoaderData } from "react-router";
 import { Image } from "~/components/image";

@@ -1,7 +1,7 @@
 import { CircleNotchIcon, TrashIcon } from "@phosphor-icons/react";
 import { CartForm, Money, useOptimisticCart } from "@shopify/hydrogen";
 import type { CurrencyCode } from "@shopify/hydrogen/storefront-api-types";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import { type FetcherWithComponents, useFetcher } from "react-router";
 import type {
   CartApiQueryFragment,

@@ -1,4 +1,4 @@
-import { IMAGES_PLACEHOLDERS } from "@weaverse/hydrogen";
+import { IMAGES_PLACEHOLDERS } from "@weaverse/hydrogen/react-router";
 import type { CSSProperties } from "react";
 import type { CollectionsQuery } from "storefront-api.generated";
 import { Image } from "~/components/image";

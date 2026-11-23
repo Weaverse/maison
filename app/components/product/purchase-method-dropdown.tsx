@@ -1,5 +1,5 @@
 import { CaretDown } from "@phosphor-icons/react";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { SellingPlanGroupFragment } from "storefront-api.generated";
 import { cn } from "~/utils/cn";

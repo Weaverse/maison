@@ -1,6 +1,6 @@
 import { ArrowLeft, CircleNotchIcon, TagIcon, X } from "@phosphor-icons/react";
 import { Image } from "@shopify/hydrogen";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import type { SubscriptionsContractsQueryQuery } from "customer-account-api.generated";
 import {
   type ActionFunctionArgs,

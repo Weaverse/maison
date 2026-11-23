@@ -4,7 +4,7 @@ import {
   cartSetIdDefault,
   createHydrogenContext,
 } from "@shopify/hydrogen";
-import { WeaverseClient } from "@weaverse/hydrogen";
+import { WeaverseClient } from "@weaverse/hydrogen/react-router";
 import {
   createCookieSessionStorage,
   type Session,

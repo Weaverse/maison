@@ -1,4 +1,4 @@
-import { createSchema, useTranslation } from "@weaverse/hydrogen";
+import { createSchema, useTranslation } from "@weaverse/hydrogen/react-router";
 import type { CSSProperties } from "react";
 import { backgroundInputs } from "~/components/background-image";
 import { Link } from "~/components/link";

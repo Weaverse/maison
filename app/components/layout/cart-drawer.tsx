@@ -6,7 +6,7 @@ import {
   useOptimisticCart,
 } from "@shopify/hydrogen";
 import type { CartCost } from "@shopify/hydrogen/storefront-api-types";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { AnimatePresence, motion } from "framer-motion";
 import { Suspense, useState } from "react";

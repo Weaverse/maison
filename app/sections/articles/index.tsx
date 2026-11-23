@@ -1,8 +1,8 @@
 import {
-  type ComponentLoaderArgs,
+  type WeaverseComponentLoaderArgs,
   createSchema,
   type WeaverseBlog,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import { backgroundInputs } from "~/components/background-image";
 import type { SectionProps } from "~/components/section";
 import { layoutInputs, Section } from "~/components/section";
@@ -69,7 +69,9 @@ query BlogSingle(
 
 export type ArticlesLoaderData = Awaited<ReturnType<typeof loader>>;
 
-export const loader = async (args: ComponentLoaderArgs<ArticlesData>) => {
+export const loader = async (
+  args: WeaverseComponentLoaderArgs<ArticlesData>,
+) => {
   let { weaverse, data } = args;
   let { storefront } = weaverse;
   if (data.blog?.handle) {

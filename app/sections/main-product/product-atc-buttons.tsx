@@ -5,9 +5,9 @@ import {
 } from "@shopify/hydrogen";
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   useTranslation,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import { useLoaderData, useSearchParams } from "react-router";
 // import { AddToCartButton } from "~/components/product/add-to-cart-button";
 import { SellingPlanSelector } from "~/components/product/selling-plan-selector";
@@ -15,7 +15,7 @@ import type { loader as productRouteLoader } from "~/routes/($locale).products.$
 import { isCombinedListing } from "~/utils/combined-listings";
 import { useProductQtyStore } from "./product-quantity-selector";
 
-interface ProductATCButtonsProps extends HydrogenComponentProps {
+interface ProductATCButtonsProps extends WeaverseComponentProps {
   ref: React.Ref<HTMLDivElement>;
   addToCartText: string;
   addBundleToCartText: string;

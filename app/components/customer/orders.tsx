@@ -1,6 +1,6 @@
 import { flattenConnection } from "@shopify/hydrogen";
 import type { FulfillmentStatus } from "@shopify/hydrogen/customer-account-api-types";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import type { OrderCardFragment } from "customer-account-api.generated";
 import { Image } from "~/components/image";
 import Link from "~/components/link";

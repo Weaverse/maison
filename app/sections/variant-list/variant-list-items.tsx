@@ -9,7 +9,7 @@ import {
   getClientBrowserParameters,
   sendShopifyAnalytics,
 } from "@shopify/hydrogen";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import { useEffect, useMemo } from "react";
 import type { FetcherWithComponents } from "react-router";
 import { Await, useMatches, useRouteLoaderData } from "react-router";

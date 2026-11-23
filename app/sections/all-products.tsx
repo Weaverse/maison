@@ -1,5 +1,5 @@
 import { Pagination } from "@shopify/hydrogen";
-import { createSchema } from "@weaverse/hydrogen";
+import { createSchema } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { useLoaderData } from "react-router";
 import type { AllProductsQuery } from "storefront-api.generated";

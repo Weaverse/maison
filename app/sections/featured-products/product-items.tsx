@@ -3,7 +3,7 @@ import {
   IMAGES_PLACEHOLDERS,
   useParentInstance,
   useTranslation,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
 import { useState } from "react";

@@ -1,6 +1,9 @@
-import { createSchema, type HydrogenComponentProps } from "@weaverse/hydrogen";
+import {
+  createSchema,
+  type WeaverseComponentProps,
+} from "@weaverse/hydrogen/react-router";
 
-interface HeaderContainerProps extends HydrogenComponentProps {
+interface HeaderContainerProps extends WeaverseComponentProps {
   ref?: React.Ref<HTMLDivElement>;
   gap?: number;
 }

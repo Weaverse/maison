@@ -2,14 +2,14 @@ import { TagIcon } from "@phosphor-icons/react";
 import { Money } from "@shopify/hydrogen";
 import type { MoneyV2 } from "@shopify/hydrogen/storefront-api-types";
 import {
-  type ComponentLoaderArgs,
+  type WeaverseComponentLoaderArgs,
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   IMAGES_PLACEHOLDERS,
   useTranslation,
   type WeaverseImage,
   type WeaverseProduct,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import type { ProductQuery } from "storefront-api.generated";
 import { Image } from "~/components/image";
 import { Link } from "~/components/link";
@@ -43,7 +43,7 @@ function resolveImage(value?: WeaverseImage | string) {
 
 interface ImageWithProductCardProps
   extends
-    HydrogenComponentProps<Awaited<ReturnType<typeof loader>>>,
+    WeaverseComponentProps<Awaited<ReturnType<typeof loader>>>,
     ImageWithProductCardData {
   ref?: React.Ref<HTMLElement>;
 }
@@ -190,7 +190,7 @@ export default function ImageWithProductCard(props: ImageWithProductCardProps) {
 }
 
 export const loader = async (
-  args: ComponentLoaderArgs<ImageWithProductCardData>,
+  args: WeaverseComponentLoaderArgs<ImageWithProductCardData>,
 ) => {
   const { weaverse, data } = args;
   if (!data?.product?.handle) {

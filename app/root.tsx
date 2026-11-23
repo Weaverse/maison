@@ -12,7 +12,7 @@ import {
   useThemeSettings,
   useTranslation,
   withWeaverse,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import type { CSSProperties } from "react";
 import type { LinksFunction, LoaderFunctionArgs, MetaArgs } from "react-router";
 import {

@@ -1,4 +1,7 @@
-import { createSchema, type HydrogenComponentProps } from "@weaverse/hydrogen";
+import {
+  createSchema,
+  type WeaverseComponentProps,
+} from "@weaverse/hydrogen/react-router";
 import { useState } from "react";
 import { useRouteLoaderData } from "react-router";
 import { Button } from "~/components/button";
@@ -9,7 +12,7 @@ import { useJudgemeStore } from ".";
 import { RatingProgressBar } from "./rating-progress-bar";
 import { ReviewForm } from "./review-form";
 
-interface JudgemeReviewSummaryProps extends HydrogenComponentProps {
+interface JudgemeReviewSummaryProps extends WeaverseComponentProps {
   ref: React.Ref<HTMLDivElement>;
   averageRatingText?: string;
   totalReviewsText?: string;

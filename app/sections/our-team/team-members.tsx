@@ -5,11 +5,11 @@ import {
 } from "@phosphor-icons/react";
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   IMAGES_PLACEHOLDERS,
   useParentInstance,
   type WeaverseImage,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import { Link } from "react-router";
 import type { OurTeamQuery } from "storefront-api.generated";
 import { Image } from "~/components/image";
@@ -24,7 +24,7 @@ type MemberType = {
   x_url: string;
 };
 
-interface TeamMembersProps extends HydrogenComponentProps {
+interface TeamMembersProps extends WeaverseComponentProps {
   ref?: React.Ref<HTMLDivElement>;
 }
 

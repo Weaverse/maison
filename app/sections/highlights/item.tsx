@@ -13,7 +13,10 @@ import {
   TruckIcon,
   UserIcon,
 } from "@phosphor-icons/react";
-import { createSchema, type HydrogenComponentProps } from "@weaverse/hydrogen";
+import {
+  createSchema,
+  type WeaverseComponentProps,
+} from "@weaverse/hydrogen/react-router";
 
 const ICONS: Record<string, Icon> = {
   ArrowsClockwise: ArrowsClockwiseIcon,
@@ -30,7 +33,7 @@ const ICONS: Record<string, Icon> = {
   User: UserIcon,
 };
 
-interface HighlightsItemProps extends HydrogenComponentProps {
+interface HighlightsItemProps extends WeaverseComponentProps {
   icon?: string;
   title?: string;
   description?: string;
