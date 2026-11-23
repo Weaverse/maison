@@ -3,6 +3,11 @@
  * Hydrogen 2026.10 no longer exports it. Reads the `after`/`before` cursor params
  * (or `${namespace}_after`/`${namespace}_before`) from the request URL: the cursor names
  * Hydrogen 2026.10's collection helpers clear when filters or sort change.
+ *
+ * Classic links (`?cursor=&direction=`) are still read when the URL has
+ * neither: `server.ts` 301s a document request for one, but a client-side
+ * navigation fetches the route's `.data` without a redirect, and must land on
+ * the same page.
  */
 export function getPaginationVariables(
   request: Request,
@@ -20,11 +25,23 @@ export function getPaginationVariables(
   const searchParams = new URLSearchParams(new URL(request.url).search);
   const prefix = namespace ? `${namespace}_` : "";
   const before = searchParams.get(`${prefix}before`);
+  const after = searchParams.get(`${prefix}after`);
 
   if (before) {
     return { last: pageBy, startCursor: before };
   }
-  return { first: pageBy, endCursor: searchParams.get(`${prefix}after`) };
+  if (after) {
+    return { first: pageBy, endCursor: after };
+  }
+  // Classic `<Pagination>`: `direction=previous` pages back, anything else
+  // forward (see `legacyPaginationRedirect`).
+  const legacyCursor = searchParams.get(`${prefix}cursor`);
+  if (legacyCursor) {
+    return searchParams.get(`${prefix}direction`) === "previous"
+      ? { last: pageBy, startCursor: legacyCursor }
+      : { first: pageBy, endCursor: legacyCursor };
+  }
+  return { first: pageBy, endCursor: null };
 }
 
 const LEGACY_CURSOR_PARAM = /^(?:(.+)_)?cursor$/;
