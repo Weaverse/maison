@@ -1,35 +1,33 @@
-import type { HydrogenSession } from "@shopify/hydrogen";
-import type { AppLoadContext } from "react-router";
-
 /** A transient auth failure must not be mistaken for a signed-out customer. */
 export type CartCustomerSubject = string | null | undefined;
 
-function accessTokenPresent(session: HydrogenSession): boolean {
-  const account = session.get("customerAccount") as unknown;
-  return (
-    account !== null &&
-    typeof account === "object" &&
-    "accessToken" in account &&
-    typeof account.accessToken === "string" &&
-    account.accessToken.length > 0
-  );
+/**
+ * The session key Hydrogen's customer session keeps its data under:
+ * `{ tokens?: { accessToken, refreshToken, idToken, ... }, pendingLogin? }`.
+ */
+const CUSTOMER_ACCOUNT_SESSION_KEY = "customerAccount";
+
+type SessionReader = { get(key: string): unknown };
+
+/** The customer's tokens, or `undefined` when the session holds none. */
+function sessionTokens(session: SessionReader) {
+  const data = session.get(CUSTOMER_ACCOUNT_SESSION_KEY);
+  if (!data || typeof data !== "object" || !("tokens" in data)) {
+    return;
+  }
+  const { tokens } = data;
+  return tokens && typeof tokens === "object" ? tokens : undefined;
 }
 
-function tokenSubject(session: HydrogenSession): string | undefined {
-  const account = session.get("customerAccount") as unknown;
-  if (
-    !account ||
-    typeof account !== "object" ||
-    !("idToken" in account) ||
-    typeof account.idToken !== "string"
-  ) {
-    return undefined;
+function tokenSubject(tokens: object): string | undefined {
+  if (!("idToken" in tokens) || typeof tokens.idToken !== "string") {
+    return;
   }
 
   try {
-    const payload = account.idToken.split(".")[1];
+    const payload = tokens.idToken.split(".")[1];
     if (!payload) {
-      return undefined;
+      return;
     }
     const parsed = JSON.parse(
       atob(payload.replace(/-/g, "+").replace(/_/g, "/")),
@@ -46,36 +44,41 @@ function tokenSubject(session: HydrogenSession): string | undefined {
   } catch {
     // A malformed token is unavailable, never a guest identity.
   }
-  return undefined;
+  return;
 }
 
-/** null = guest, undefined = signed-in state could not be verified. */
+/**
+ * Who the cart belongs to on this request: the customer's `sub`, `null` for a
+ * guest, `undefined` when the signed-in state could not be verified.
+ *
+ * Hydrogen's customer session clears its tokens when Shopify rejects a
+ * refresh outright, and keeps them when the refresh only failed to get an
+ * answer. So a session that still holds tokens but yields no access token is
+ * unverified, not signed out.
+ */
 export async function currentCartCustomerSubject(
-  customerAccount: AppLoadContext["customerAccount"],
-  session: HydrogenSession,
+  customerAccount: { getAccessToken(): Promise<string | undefined> },
+  session: SessionReader,
 ): Promise<CartCustomerSubject> {
-  if (!accessTokenPresent(session)) {
-    const account = session.get("customerAccount") as unknown;
-    if (
-      account &&
-      typeof account === "object" &&
-      ("idToken" in account ||
-        "refreshToken" in account ||
-        "expiresAt" in account)
-    ) {
-      return undefined;
-    }
+  // A pending login alone is a guest that has not finished signing in.
+  if (!sessionTokens(session)) {
     return null;
   }
 
+  let accessToken: string | undefined;
   try {
-    if (!(await customerAccount.isLoggedIn())) {
-      // Hydrogen returns false both on logout and on a failed token refresh.
-      return accessTokenPresent(session) ? undefined : null;
-    }
+    accessToken = await customerAccount.getAccessToken();
   } catch {
-    return undefined;
+    return;
   }
 
-  return tokenSubject(session);
+  const tokens = sessionTokens(session);
+  if (!tokens) {
+    // The refresh was rejected and the session cleared: signed out.
+    return null;
+  }
+  if (!accessToken) {
+    return;
+  }
+  return tokenSubject(tokens);
 }

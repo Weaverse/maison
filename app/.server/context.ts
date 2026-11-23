@@ -1,4 +1,5 @@
 import { WeaverseClient } from "@weaverse/hydrogen/react-router";
+import { resolveCartOwnership } from "~/.server/cart-ownership";
 import { createCustomerAccount } from "~/.server/customer-account";
 import { AppSession } from "~/.server/session";
 import {
@@ -18,8 +19,10 @@ import { getThemeSchema } from "~/weaverse/schema.server";
  * loaders keep reading `context.storefront`, `context.weaverse` and friends
  * (typed in `env.d.ts`).
  *
- * There is no `context.cart`: the cart is served by Hydrogen's cart handlers
- * at `/api/cart`, registered in `server.ts`.
+ * There is no `context.cart`: the cart is served by Hydrogen's cart handlers,
+ * registered in `server.ts`. `cartOwnership` is the theme's verdict on the
+ * request's cart (see `resolveCartOwnership`); `server.ts` enforces it before
+ * any handler or route runs.
  */
 export async function createAppContext(
   request: Request,
@@ -49,9 +52,12 @@ export async function createAppContext(
   });
 
   // Shopify Markets decides what is live; the theme decides what it has a
-  // catalog for. This needs the Storefront client, so it runs after the
-  // client exists.
-  const localization = await loadStoreLocalization(storefront, request);
+  // catalog for. Both need the Storefront client, so they run after it
+  // exists.
+  const [localization, cartOwnership] = await Promise.all([
+    loadStoreLocalization(storefront, request),
+    resolveCartOwnership({ request, session, storefront, customerAccount }),
+  ]);
 
   const weaverse = new WeaverseClient({
     storefront,
@@ -75,6 +81,9 @@ export async function createAppContext(
     customerAccount,
     localization,
     weaverse,
+    cartOwnership,
+    /** No cart may be read, created or changed on this request. */
+    cartIdentityUnavailable: cartOwnership.identityUnavailable,
   };
 }
 
