@@ -13,6 +13,7 @@ import {
   customerIdFromGid,
   devCustomerIdOverride,
   isB2BridgeConfigured,
+  type B2BridgeProductPricing,
   resolveB2BridgeOverlays,
 } from "~/utils/b2bridge/client.server";
 import { CACHE_DEFAULT, routeHeaders } from "~/utils/cache";
@@ -91,10 +92,10 @@ export async function loadB2BCustomerData(args: LoaderFunctionArgs) {
 async function loadB2BridgePricing(
   context: LoaderFunctionArgs["context"],
   isLoggedIn: boolean,
-) {
+): Promise<B2BridgeProductPricing> {
   const { env, weaverse, customerAccount, storefront } = context;
   if (!isB2BridgeConfigured(env)) {
-    return null;
+    return { status: "none" };
   }
 
   // The dev override stands in for a signed-in buyer so the rendered page can
@@ -103,7 +104,7 @@ async function loadB2BridgePricing(
   let customerId = devCustomerIdOverride(env);
   if (!customerId) {
     if (!isLoggedIn) {
-      return null;
+      return { status: "none" };
     }
     try {
       const result = await customerAccount.query(CUSTOMER_LOCATIONS_QUERY);
@@ -113,7 +114,11 @@ async function loadB2BridgePricing(
         "[B2Bridge] customer lookup failed:",
         (err as Error)?.message,
       );
-      return null;
+      // Signed in, but who is not known: their price is not either.
+      return { status: "unavailable" };
+    }
+    if (!customerId) {
+      return { status: "unavailable" };
     }
   }
 
@@ -157,23 +162,21 @@ export async function loader(args: LoaderFunctionArgs) {
 
   const selectedOptions = getSelectedProductOptions(request);
 
-  const [{ shop, product }, weaverseData, b2bridgeOverlays] = await Promise.all(
-    [
-      storefront
-        .graphql(PRODUCT_QUERY, {
-          variables: {
-            handle,
-            ...buyerVariables,
-            selectedOptions,
-          },
-          cache: CACHE_DEFAULT,
-        })
-        .then(unwrapStorefront),
-      weaverse.loadPage({ type: "PRODUCT", handle }),
-      loadB2BridgePricing(context, isLoggedIn),
-      // Add other queries here, so that they are loaded in parallel
-    ],
-  );
+  const [{ shop, product }, weaverseData, b2bridgePricing] = await Promise.all([
+    storefront
+      .graphql(PRODUCT_QUERY, {
+        variables: {
+          handle,
+          ...buyerVariables,
+          selectedOptions,
+        },
+        cache: CACHE_DEFAULT,
+      })
+      .then(unwrapStorefront),
+    weaverse.loadPage({ type: "PRODUCT", handle }),
+    loadB2BridgePricing(context, isLoggedIn),
+    // Add other queries here, so that they are loaded in parallel
+  ]);
 
   if (!product?.id) {
     throw new Response("product", { status: 404 });
@@ -183,8 +186,8 @@ export async function loader(args: LoaderFunctionArgs) {
   // B2Bridge prices are written onto the Shopify variants rather than passed
   // down as separate props, because no section receives props — each one
   // re-reads this loader and takes `variant.price` straight off the object.
-  if (b2bridgeOverlays) {
-    const applied = applyOverlays(product, b2bridgeOverlays);
+  if (b2bridgePricing.status === "priced") {
+    const applied = applyOverlays(product, b2bridgePricing.overlays);
     if (applied === 0) {
       console.warn(
         `[B2Bridge] rule matched the buyer but priced no variant of "${handle}"`,
@@ -220,6 +223,10 @@ export async function loader(args: LoaderFunctionArgs) {
       context.env,
       context.cartOwnership.customerSubject,
     ),
+    // B2Bridge prices this buyer but could not be asked: the variants still
+    // carry Shopify's prices, which the page must not show as theirs
+    // (`useB2BPriceUnavailable`).
+    b2bridgePriceUnavailable: b2bridgePricing.status === "unavailable",
     seo: seoPayload.product({ product, url: request.url }),
     recommended,
     selectedOptions,

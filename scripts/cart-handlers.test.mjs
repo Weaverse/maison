@@ -77,6 +77,11 @@ function recordingStorefront(replies = {}) {
             warnings: [],
           },
           cartBuyerIdentityUpdate: { cart: { id: cartId }, userErrors: [] },
+          cartDiscountCodesUpdate: {
+            cart: hydrogenCart(cartId),
+            userErrors: [],
+            warnings: [],
+          },
         },
       };
     },
@@ -349,6 +354,41 @@ test("a permalink for a buyer B2Bridge charges stops at the cart, not Shopify ch
   assert.equal(response.headers.get("Location"), "/vi-vn/cart");
   assert.ok(
     response.headers
+      .getSetCookie()
+      .some((cookie) => cookie.startsWith("cart=created-token")),
+  );
+});
+
+test("a B2Bridge buyer's permalink adds to the cart they have, keeping it", async () => {
+  const { storefront, calls } = recordingStorefront();
+  const response = await checkoutFromPermalink(
+    {
+      request: new Request(`${ORIGIN}/cart/1:2?discount=SPRING`, {
+        headers: { Cookie: "cart=existing-token" },
+      }),
+      storefront,
+      customerAccount: signedInB2B,
+    },
+    { lines: LINES, discount: "SPRING", cartPath: "/cart" },
+  );
+  const names = calls.map((call) => call.name);
+  // No new cart: the one holding unsettled invoice records stays the buyer's.
+  assert.ok(!names.includes("ThemeCartCreateForBuyer"), names.join());
+  const changes = calls.filter((call) => call.variables.cartId);
+  assert.ok(changes.length > 0);
+  for (const call of changes) {
+    assert.equal(call.variables.cartId, EXISTING, call.name);
+  }
+  assert.ok(names.includes("CartLinesAdd"), names.join());
+  assert.ok(
+    names.indexOf("CartLinesAdd") <
+      names.findIndex((name) => /Discount/.test(name)),
+    names.join(),
+  );
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("Location"), "/cart");
+  assert.ok(
+    !response.headers
       .getSetCookie()
       .some((cookie) => cookie.startsWith("cart=created-token")),
   );

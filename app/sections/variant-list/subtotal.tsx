@@ -10,6 +10,10 @@ import {
 } from "~/components/cart/b2b-cart-pricing";
 import { setCartLineQuantity, useCartData } from "~/components/cart/cart-store";
 import { toggleCartDrawer } from "~/components/layout/cart-drawer";
+import {
+  B2BPriceUnavailable,
+  useB2BPriceUnavailable,
+} from "~/components/product/b2b-price-unavailable";
 import { Skeleton } from "~/components/skeleton";
 import { useSelectedLocale } from "~/hooks/use-locale";
 import { desktopVariantGrid } from "~/sections/variant-list/grid";
@@ -34,11 +38,17 @@ function SubtotalAmount({
   subtotal,
   currencyCode,
   recalculating,
+  unavailable,
 }: {
   subtotal: number;
   currencyCode: CurrencyCode;
   recalculating: boolean;
+  /** `subtotal` is Shopify's and B2Bridge's could not be had: show neither. */
+  unavailable?: boolean;
 }) {
+  if (unavailable) {
+    return <B2BPriceUnavailable />;
+  }
   const amount = <Money data={{ amount: String(subtotal), currencyCode }} />;
   if (!recalculating) {
     return amount;
@@ -113,6 +123,10 @@ export function Subtotal({
     subtotal = b2bTotal.amount;
     currencyCode = b2bTotal.currency as CurrencyCode;
   }
+  // Without B2Bridge's total the figure above is the lines' Shopify cost,
+  // which is not what this buyer pays.
+  const priceUnavailable =
+    useB2BPriceUnavailable() && !b2bTotal && currentProductLines.length > 0;
 
   return (
     <>
@@ -138,6 +152,7 @@ export function Subtotal({
                 <div className="text-sm">{t("cart.subtotalLabel")}</div>
                 <div className="font-semibold">
                   <SubtotalAmount
+                    unavailable={priceUnavailable}
                     subtotal={subtotal}
                     currencyCode={currencyCode}
                     recalculating={recalculating}
@@ -171,6 +186,7 @@ export function Subtotal({
               <div className="text-base">{t("cart.subtotalLabel")}</div>
               <div className="font-semibold text-base">
                 <SubtotalAmount
+                  unavailable={priceUnavailable}
                   subtotal={subtotal}
                   currencyCode={currencyCode}
                   recalculating={recalculating}
@@ -206,6 +222,7 @@ export function Subtotal({
             <div className="text-base">{t("cart.subtotalLabel")}</div>
             <div className="font-semibold text-base">
               <SubtotalAmount
+                unavailable={priceUnavailable}
                 subtotal={subtotal}
                 currencyCode={currencyCode}
                 recalculating={recalculating}

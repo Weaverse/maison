@@ -98,7 +98,8 @@
     "save": "Save",
     "savePercent": "Save {{percent}}%",
     "exampleTitle": "EXAMPLE PRODUCT TITLE",
-    "add": "Add"
+    "add": "Add",
+    "b2bPriceUnavailable": "Your wholesale price is unavailable right now. Please try again in a moment."
   },
   "collection": {
     "filters": "Filters",

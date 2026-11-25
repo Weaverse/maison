@@ -18,7 +18,7 @@ import {
   safeRedirectPath,
 } from "~/utils/cart";
 import { SUPPORTED_LOCALES } from "~/utils/const";
-import { requestWithCartId } from "~/utils/cart-ownership";
+import { cookieCartId, requestWithCartId } from "~/utils/cart-ownership";
 import { prefixPathWithLocale } from "~/utils/locale";
 
 /**
@@ -998,9 +998,12 @@ function cartLinkFailure(status: number | undefined, message: string) {
  * cookie alone: a 410, as before, or a 503 to try again.
  *
  * `cartPath` is set when B2Bridge takes this buyer's order
- * (`b2bridgeOwnsCheckout`): the new cart is left at that path, where B2Bridge
+ * (`b2bridgeOwnsCheckout`): the cart is left at that path, where B2Bridge
  * prices it and its checkout raises the draft order, instead of at Shopify's
- * checkout, which would charge Shopify's price.
+ * checkout, which would charge Shopify's price. That buyer's own cart, when
+ * they have one, takes the lines rather than being replaced: it holds the
+ * records of B2Bridge invoices not settled yet (`readCheckoutMarks`), which a
+ * new cart cookie would orphan.
  */
 export async function checkoutFromPermalink(
   context: UrlCartContext,
@@ -1015,6 +1018,9 @@ export async function checkoutFromPermalink(
   },
 ): Promise<Response> {
   const expired = "Link may be expired. Try checking the URL.";
+  if (cartPath && cookieCartId(context.request)) {
+    return addPermalinkToCurrentCart(context, { lines, discount, cartPath });
+  }
   const buyer =
     (await context.customerAccount.getBuyer().catch(() => undefined)) ?? {};
   const created = await createBuyerCart(
@@ -1044,6 +1050,45 @@ export async function checkoutFromPermalink(
     headers.append("Set-Cookie", cookie);
   }
   headers.set("Location", cartPath ?? checkoutUrl);
+  return new Response(null, { status: 302, headers });
+}
+
+/**
+ * A permalink for a buyer B2Bridge charges who already has a cart: the lines
+ * go into that cart, then the code if the link has one, and the buyer lands
+ * on `cartPath`. The request carries only the cart the ownership gate allows,
+ * so this is the buyer's own. A refused or unanswered step answers as the
+ * permalink does (410 or 503); a code refused after the lines went in leaves
+ * them in the cart.
+ */
+async function addPermalinkToCurrentCart(
+  context: UrlCartContext,
+  {
+    lines,
+    discount,
+    cartPath,
+  }: {
+    lines: { merchandiseId: string; quantity: number }[];
+    discount: string | null;
+    cartPath: string;
+  },
+): Promise<Response> {
+  const expired = "Link may be expired. Try checking the URL.";
+  const headers = new Headers({ Location: cartPath });
+  const steps: Record<string, unknown>[] = [{ lines }];
+  if (discount) {
+    steps.push({ discountCodes: [discount] });
+  }
+  for (const body of steps) {
+    const changed = await postThemeCart(context, body);
+    if (changed.result.type !== "json" || changed.userErrors.length) {
+      const failure = changed.result as { status?: number };
+      throw cartLinkFailure(failure.status, expired);
+    }
+    for (const cookie of changed.headers.getSetCookie()) {
+      headers.append("Set-Cookie", cookie);
+    }
+  }
   return new Response(null, { status: 302, headers });
 }
 

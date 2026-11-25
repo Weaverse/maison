@@ -27,6 +27,10 @@ import {
   useSettledCart,
 } from "~/components/cart/cart-store";
 import { Image } from "~/components/image";
+import {
+  B2BPriceUnavailable,
+  useB2BPriceUnavailable,
+} from "~/components/product/b2b-price-unavailable";
 import { PurchaseMethodDropdown } from "~/components/product/purchase-method-dropdown";
 import { Skeleton } from "~/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/tooltip";
@@ -64,13 +68,20 @@ function PriceWithCompare({
   price,
   compareAt,
   recalculating,
+  unavailable,
 }: {
   price: MoneyData;
   compareAt: MoneyData | null;
   /** The figures shown belong to the previous quantity. */
   recalculating?: boolean;
+  /** `price` is Shopify's and B2Bridge's could not be had: show neither. */
+  unavailable?: boolean;
 }) {
   const { saleBadgeColor } = useThemeSettings();
+
+  if (unavailable) {
+    return <B2BPriceUnavailable />;
+  }
 
   const settled = (
     <>
@@ -162,6 +173,7 @@ export function VariantRow({
   const recalculating = useProductRecalculating(productId);
   const productRate = useB2BProductRate(productId);
   const b2bCurrency = b2bState?.status === "priced" ? b2bState.currency : null;
+  const loaderPriceUnavailable = useB2BPriceUnavailable();
 
   const variantTitle = variant.title === "Default Title" ? "" : variant.title;
 
@@ -248,6 +260,16 @@ export function VariantRow({
     compareUnitPrice = { amount: listMoney.amount, currencyCode };
   }
 
+  // The product page could not get this buyer's B2Bridge prices, so
+  // `variant.price` (and a cart line's own cost) is Shopify's. Only a figure
+  // B2Bridge produced may stand: the cart's B2B line price, or its product
+  // rate. Subscriptions are priced by Shopify either way, as above.
+  const fromB2Bridge = Boolean(
+    !selectedPlanId && (b2bLine || (productRate && variant.price)),
+  );
+  const priceUnavailable =
+    loaderPriceUnavailable && !selectedPlanId && !fromB2Bridge;
+
   return (
     <div className={cn(isOutOfStock && "opacity-50")}>
       {/* mobile layout */}
@@ -291,6 +313,7 @@ export function VariantRow({
                 price={unitPrice}
                 compareAt={compareUnitPrice}
                 recalculating={recalculating}
+                unavailable={priceUnavailable}
               />
             </div>
           </div>
@@ -311,6 +334,7 @@ export function VariantRow({
                   price={totalPrice}
                   compareAt={compareTotalPrice}
                   recalculating={recalculating}
+                  unavailable={priceUnavailable}
                 />
               </div>
             </div>
@@ -336,6 +360,7 @@ export function VariantRow({
                 price={totalPrice}
                 compareAt={compareTotalPrice}
                 recalculating={recalculating}
+                unavailable={priceUnavailable}
               />
             </div>
           </div>
@@ -407,6 +432,7 @@ export function VariantRow({
             price={unitPrice}
             compareAt={compareUnitPrice}
             recalculating={recalculating}
+            unavailable={priceUnavailable}
           />
         </div>
         <div className="text-right font-semibold text-base">
@@ -414,6 +440,7 @@ export function VariantRow({
             price={totalPrice}
             compareAt={compareTotalPrice}
             recalculating={recalculating}
+            unavailable={priceUnavailable}
           />
         </div>
       </div>
@@ -484,6 +511,7 @@ export function VariantRow({
             price={unitPrice}
             compareAt={compareUnitPrice}
             recalculating={recalculating}
+            unavailable={priceUnavailable}
           />
         </div>
         <div className="text-right font-semibold text-base">
@@ -491,6 +519,7 @@ export function VariantRow({
             price={totalPrice}
             compareAt={compareTotalPrice}
             recalculating={recalculating}
+            unavailable={priceUnavailable}
           />
         </div>
       </div>
