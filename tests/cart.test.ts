@@ -1,84 +1,75 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import {
+  collectErrors,
+  dismissPopups,
+  PRODUCT_PATH,
+  waitForCartStore,
+} from "./helpers";
 
-import { formatPrice, normalizePrice } from "./utils";
+/** Waits for the next change the page sends to the theme's cart endpoint. */
+function cartChange(page: Page) {
+  return page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/cart" &&
+      response.request().method() === "POST",
+  );
+}
 
-test.describe("Cart", () => {
-  test("From home to checkout flow", async ({ page }) => {
-    // Home => Collections => First collection => First product
-    await page.goto("/");
-    await page.locator(`header nav a:text-is("Collections")`).click();
-    await page.locator("[data-test=collection-grid] a  >> nth=0").click();
-    await page.locator("[data-test=product-grid] a  >> nth=0").click();
+/** Adds one unit of the variant list's first row, as a guest. */
+async function addFromVariantList(page: Page) {
+  await page.goto(PRODUCT_PATH, { waitUntil: "networkidle" });
+  await dismissPopups(page);
+  await waitForCartStore(page);
+  const changed = cartChange(page);
+  await page
+    .locator('button[aria-label="Increase quantity"]:visible')
+    .first()
+    .click();
+  expect((await changed).status()).toBe(200);
+  await expect(page.locator(".cart-count").first()).toHaveText("1");
+}
 
-    const firstItemPrice = normalizePrice(
-      await page.locator("[data-test=price]").textContent(),
-    );
+test.describe("Guest cart", () => {
+  test("adds from the variant list, changes and removes on the cart page", async ({
+    page,
+    context,
+  }) => {
+    const errors = collectErrors(page);
+    await addFromVariantList(page);
 
-    await page.locator("[data-test=add-to-cart]").click();
+    // The cart cookie and the signed ownership marker are both set.
+    const cookies = (await context.cookies()).map((cookie) => cookie.name);
+    expect(cookies).toEqual(expect.arrayContaining(["cart", "session"]));
 
-    await expect(
-      page.locator("[data-test=subtotal]"),
-      "should show the correct price",
-    ).toContainText(formatPrice(firstItemPrice));
+    await page.goto("/cart", { waitUntil: "networkidle" });
+    await dismissPopups(page);
+    const quantity = page.locator("main [data-test=item-quantity]:visible");
+    await expect(quantity).toHaveCount(1);
+    await expect(quantity).toHaveValue("1");
 
-    // Add an extra unit by increasing quantity
-    await page
-      .locator(`button :text-is("+")`)
-      .click({ clickCount: 1, delay: 600 });
+    let changed = cartChange(page);
+    await page.getByRole("button", { name: "Increase quantity by 1" }).click();
+    expect((await changed).status()).toBe(200);
+    await expect(quantity).toHaveValue("2");
 
-    await expect(
-      page.locator("[data-test=subtotal]"),
-      "should double the price",
-    ).toContainText(formatPrice(2 * firstItemPrice));
+    changed = cartChange(page);
+    await page.getByRole("button", { name: "Remove" }).click();
+    expect((await changed).status()).toBe(200);
+    await expect(quantity).toHaveCount(0);
 
-    await expect(
-      page.locator("[data-test=item-quantity]"),
-      "should increase quantity",
-    ).toContainText("2");
+    expect(errors).toEqual([]);
+  });
 
-    // Close cart drawer => Products => First product
-    await page.locator("[data-test=close-cart]").click();
-    await page.locator(`header nav a:text-is("Products")`).click();
-    await page.locator("[data-test=product-grid] a  >> nth=0").click();
+  test("a guest checks out through Shopify", async ({ page }) => {
+    await addFromVariantList(page);
+    await page.goto("/cart", { waitUntil: "networkidle" });
+    const checkout = page.locator('main a:has-text("Checkout")').first();
+    // A guest is not B2Bridge's to charge: the cart links to Shopify checkout.
+    await expect(checkout).toHaveAttribute("href", /\/cart\/c\/|\/checkouts\//);
 
-    const secondItemPrice = normalizePrice(
-      await page.locator("[data-test=price]").textContent(),
-    );
-
-    // Add another unit by adding to cart the same item
-    await page.locator("[data-test=add-to-cart]").click();
-
-    await expect(
-      page.locator("[data-test=subtotal]"),
-      "should add the price of the second item",
-    ).toContainText(formatPrice(2 * firstItemPrice + secondItemPrice));
-
-    const quantities = await page
-      .locator("[data-test=item-quantity]")
-      .allTextContents();
-    await expect(
-      quantities.reduce((a, b) => Number(a) + Number(b), 0),
-      "should have the correct item quantities",
-    ).toEqual(3);
-
-    const priceInStore = await page
-      .locator("[data-test=subtotal]")
-      .textContent();
-
-    await page.locator('a :text("Checkout")').click();
-
-    await expect(page.url(), "should navigate to checkout").toMatch(
-      /checkout\.hydrogen\.shop\/checkouts\/[\d\w]+/,
-    );
-
-    const priceInCheckout = await page
-      .locator("[role=cell] > span")
-      .getByText(/^\$\d/)
-      .textContent();
-
-    await expect(
-      normalizePrice(priceInCheckout),
-      "should show the same price in checkout",
-    ).toEqual(normalizePrice(priceInStore));
+    // Hydrogen's `/checkout` sends the guest's cart to the same place.
+    const response = await page.request.get("/checkout", { maxRedirects: 0 });
+    expect(response.status()).toBe(302);
+    expect(response.headers().location).toMatch(/\/cart\/c\/|\/checkouts\//);
   });
 });
