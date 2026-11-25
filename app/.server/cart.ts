@@ -987,6 +987,23 @@ function cartLinkFailure(status: number | undefined, message: string) {
 }
 
 /**
+ * One change of a cart link through the cart endpoint. Hydrogen's handler
+ * lets a Storefront API request that got no answer throw; here it is the
+ * link's 503 to try again rather than the server's 500.
+ */
+async function postCartLinkStep(
+  context: UrlCartContext,
+  body: Record<string, unknown>,
+) {
+  try {
+    return await postThemeCart(context, body);
+  } catch (error) {
+    console.error("[cart] a cart link change got no answer:", error);
+    throw cartLinkFailure(502, "");
+  }
+}
+
+/**
  * A cart permalink (`/cart/<variant>:<qty>[?discount=CODE]`): a new cart with
  * those lines, and the code, straight to checkout.
  *
@@ -1033,7 +1050,7 @@ export async function checkoutFromPermalink(
     throw cartLinkFailure(failure.status, expired);
   }
 
-  const added = await postThemeCart(
+  const added = await postCartLinkStep(
     { ...context, request: requestWithCartId(context.request, created.cartId) },
     { lines },
   );
@@ -1054,12 +1071,18 @@ export async function checkoutFromPermalink(
 }
 
 /**
- * A permalink for a buyer B2Bridge charges who already has a cart: the lines
- * go into that cart, then the code if the link has one, and the buyer lands
+ * A permalink for a buyer B2Bridge charges who already has a cart: the code,
+ * if the link has one, then the lines go into that cart, and the buyer lands
  * on `cartPath`. The request carries only the cart the ownership gate allows,
- * so this is the buyer's own. A refused or unanswered step answers as the
- * permalink does (410 or 503); a code refused after the lines went in leaves
- * them in the cart.
+ * so this is the buyer's own.
+ *
+ * Two changes on an existing cart cannot be made at once the way `cartCreate`
+ * made a new cart with both, so the order is chosen for a link that fails and
+ * is opened again. Setting the code is the same change every time; adding the
+ * lines is not, and is the last step: a refused or unanswered step answers as
+ * the permalink does (410 or 503) with no lines added, and opening the link
+ * again cannot add them twice. A refusal of the lines can leave the code set
+ * (replacing the cart's codes, as `/discount/:code` does).
  */
 async function addPermalinkToCurrentCart(
   context: UrlCartContext,
@@ -1075,12 +1098,13 @@ async function addPermalinkToCurrentCart(
 ): Promise<Response> {
   const expired = "Link may be expired. Try checking the URL.";
   const headers = new Headers({ Location: cartPath });
-  const steps: Record<string, unknown>[] = [{ lines }];
+  const steps: Record<string, unknown>[] = [];
   if (discount) {
     steps.push({ discountCodes: [discount] });
   }
+  steps.push({ lines });
   for (const body of steps) {
-    const changed = await postThemeCart(context, body);
+    const changed = await postCartLinkStep(context, body);
     if (changed.result.type !== "json" || changed.userErrors.length) {
       const failure = changed.result as { status?: number };
       throw cartLinkFailure(failure.status, expired);
@@ -1110,7 +1134,7 @@ export async function applyDiscountFromUrl(
   const refused = "This discount link could not be applied.";
 
   if (context.cart.getCartId()) {
-    const applied = await postThemeCart(context, { discountCodes: [code] });
+    const applied = await postCartLinkStep(context, { discountCodes: [code] });
     if (applied.result.type === "error") {
       throw cartLinkFailure(applied.result.status, refused);
     }

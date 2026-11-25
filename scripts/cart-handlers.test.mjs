@@ -379,10 +379,11 @@ test("a B2Bridge buyer's permalink adds to the cart they have, keeping it", asyn
   for (const call of changes) {
     assert.equal(call.variables.cartId, EXISTING, call.name);
   }
-  assert.ok(names.includes("CartLinesAdd"), names.join());
+  // The code first, the lines last: the one step that is not the same change
+  // every time comes when nothing after it can fail.
   assert.ok(
-    names.indexOf("CartLinesAdd") <
-      names.findIndex((name) => /Discount/.test(name)),
+    names.indexOf("CartDiscountCodesUpdate") >= 0 &&
+      names.indexOf("CartDiscountCodesUpdate") < names.indexOf("CartLinesAdd"),
     names.join(),
   );
   assert.equal(response.status, 302);
@@ -392,6 +393,68 @@ test("a B2Bridge buyer's permalink adds to the cart they have, keeping it", asyn
       .getSetCookie()
       .some((cookie) => cookie.startsWith("cart=created-token")),
   );
+});
+
+test("a B2Bridge buyer's permalink adds no lines when a step is refused", async () => {
+  const request = () =>
+    new Request(`${ORIGIN}/cart/1:2?discount=SPRING`, {
+      headers: { Cookie: "cart=existing-token" },
+    });
+  // The code refused: the lines are never sent, so opening the link again
+  // cannot add them twice.
+  {
+    const { storefront, calls } = recordingStorefront({
+      CartDiscountCodesUpdate: refuse("cartDiscountCodesUpdate", "Bad code"),
+    });
+    const response = await rejects(
+      checkoutFromPermalink(
+        { request: request(), storefront, customerAccount: signedInB2B },
+        { lines: LINES, discount: "SPRING", cartPath: "/cart" },
+      ),
+    );
+    assert.equal(response.status, 410);
+    assert.ok(!calls.some((call) => call.name === "CartLinesAdd"));
+  }
+  // Shopify not answering the code: 503, and still no lines.
+  {
+    const { storefront, calls } = recordingStorefront({
+      CartDiscountCodesUpdate: new Error("Storefront API timed out"),
+    });
+    const response = await rejects(
+      checkoutFromPermalink(
+        { request: request(), storefront, customerAccount: signedInB2B },
+        { lines: LINES, discount: "SPRING", cartPath: "/cart" },
+      ),
+    );
+    assert.equal(response.status, 503);
+    assert.ok(!calls.some((call) => call.name === "CartLinesAdd"));
+  }
+  // The lines unanswered: 503, not the server's 500.
+  {
+    const { storefront } = recordingStorefront({
+      CartLinesAdd: new Error("Storefront API timed out"),
+    });
+    const response = await rejects(
+      checkoutFromPermalink(
+        { request: request(), storefront, customerAccount: signedInB2B },
+        { lines: LINES, discount: null, cartPath: "/cart" },
+      ),
+    );
+    assert.equal(response.status, 503);
+  }
+  // The lines refused, last: 410, and they are not in the cart.
+  {
+    const { storefront } = recordingStorefront({
+      CartLinesAdd: refuse("cartLinesAdd", "Sold out"),
+    });
+    const response = await rejects(
+      checkoutFromPermalink(
+        { request: request(), storefront, customerAccount: signedInB2B },
+        { lines: LINES, discount: "SPRING", cartPath: "/cart" },
+      ),
+    );
+    assert.equal(response.status, 410);
+  }
 });
 
 test("a permalink whose code or lines Shopify refuses never reaches checkout", async () => {
