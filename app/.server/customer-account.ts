@@ -1,5 +1,11 @@
 import {
+  createShopifyRouteHandler,
+  type ShopifyRouteHandlerContext,
+  type ShopifyRouteHandlerResult,
+} from "@shopify/hydrogen";
+import {
   type AnyCustomerAccountDocument,
+  CUSTOMER_ACCOUNT_LOGOUT_PATH,
   type CustomerAccountClient,
   type CustomerAccountGqlRestParam,
   type CustomerSession,
@@ -10,6 +16,12 @@ import {
 import { redirectDocument } from "react-router";
 import type { AppSession } from "~/.server/session";
 import { resolveRequestLocale, type Storefront } from "~/.server/storefront";
+import {
+  companyLocationFor,
+  type StoredCompanyLocation,
+  sessionCustomerSubject,
+} from "~/utils/cart-owner.account";
+import { EXPIRED_CART_COOKIE } from "~/utils/cart-ownership";
 import { customerAccountLoginPath } from "~/utils/customer-account";
 import { prefixPathWithLocale, stripLocalePrefix } from "~/utils/locale";
 
@@ -17,11 +29,43 @@ const CUSTOMER_ACCOUNT_HANDLER_PATH =
   /^\/account\/(login|authorize|refresh|logout)$/;
 
 /**
- * The session key holding the B2B company location the buyer chose. Classic
- * Hydrogen kept it in its own customer-account session data; the 2026.10
- * customer session does not model B2B, so the theme keeps it.
+ * The session key holding the B2B company location the buyer chose, with the
+ * customer who chose it (`StoredCompanyLocation`). Classic Hydrogen kept it
+ * in its own customer-account session data; the 2026.10 customer session
+ * does not model B2B, so the theme keeps it.
  */
-const COMPANY_LOCATION_KEY = "companyLocationId";
+export const COMPANY_LOCATION_KEY = "companyLocationId";
+
+/**
+ * Hydrogen's `POST /account/logout`, plus what the theme keeps beside the
+ * customer session.
+ *
+ * Hydrogen clears only its own customer data. The theme also forgets the B2B
+ * company location, and lets go of the cart: it keeps the buyer's lines and
+ * `b2b_*` checkout attributes, so the next person to sign in on this browser
+ * would otherwise find them. Expiring the cookie makes their first add start
+ * a new cart, and `server.ts` drops the cart's ownership marker with it.
+ */
+export function themeLogoutHandler<
+  Context extends Pick<ShopifyRouteHandlerContext, "sessionManager">,
+>(logout: (context: Context) => Promise<ShopifyRouteHandlerResult>) {
+  return createShopifyRouteHandler(
+    CUSTOMER_ACCOUNT_LOGOUT_PATH,
+    "POST",
+    async (context: Context) => {
+      const result = await logout(context);
+      // Hydrogen refuses a cross-origin sign-out with an error; nothing is
+      // cleared then.
+      if (result.type === "error") {
+        return result;
+      }
+      context.sessionManager.removeSessionItem(COMPANY_LOCATION_KEY);
+      const headers = new Headers(result.headers);
+      headers.append("Set-Cookie", EXPIRED_CART_COOKIE);
+      return { ...result, headers };
+    },
+  );
+}
 
 // Reused across requests in the same isolate, so concurrent token refreshes
 // for one customer share a single request to Shopify.
@@ -29,9 +73,19 @@ let cached:
   | {
       key: string;
       session: CustomerSession;
-      handlers: ReturnType<typeof createCustomerAccountServerHandlers>;
+      handlers: ReturnType<typeof createThemeAccountHandlers>;
     }
   | undefined;
+
+/** Hydrogen's Customer Account handlers, with the theme's sign-out. */
+function createThemeAccountHandlers(customerSession: CustomerSession) {
+  const handlers = createCustomerAccountServerHandlers({
+    customerSession,
+    // A sign-in that carries no `return_to` lands on the account page.
+    defaultPostLoginRedirectPathname: "/account",
+  });
+  return { ...handlers, logout: themeLogoutHandler(handlers.logout) };
+}
 
 /** Whether this storefront has Customer Accounts configured. */
 export function hasCustomerAccounts(env: Env) {
@@ -63,12 +117,7 @@ function getCustomer(env: Env) {
       shopId: env.SHOP_ID,
       customerAccountApiClientId: env.PUBLIC_CUSTOMER_ACCOUNT_API_CLIENT_ID,
     });
-    const handlers = createCustomerAccountServerHandlers({
-      customerSession: session,
-      // A sign-in that carries no `return_to` lands on the account page.
-      defaultPostLoginRedirectPathname: "/account",
-    });
-    cached = { key, session, handlers };
+    cached = { key, session, handlers: createThemeAccountHandlers(session) };
   }
   return cached;
 }
@@ -177,17 +226,27 @@ export function createCustomerAccount({
       if (!customerAccessToken) {
         return;
       }
-      const companyLocationId = session.getSessionItem(COMPANY_LOCATION_KEY);
       return {
         customerAccessToken,
-        companyLocationId:
-          typeof companyLocationId === "string" ? companyLocationId : undefined,
+        // Only a location this customer chose: one left in the session by
+        // someone who signed in on this browser before is not theirs.
+        companyLocationId: companyLocationFor(
+          session.getSessionItem(COMPANY_LOCATION_KEY),
+          sessionCustomerSubject(session),
+        ),
       };
     },
-    /** Remembers the B2B company location the buyer chose, or forgets it. */
+    /**
+     * Remembers the B2B company location the signed-in customer chose, for
+     * that customer only, or forgets it.
+     */
     setCompanyLocationId(companyLocationId: string | null) {
-      if (companyLocationId) {
-        session.setSessionItem(COMPANY_LOCATION_KEY, companyLocationId);
+      const customerSubject = sessionCustomerSubject(session);
+      if (companyLocationId && customerSubject) {
+        session.setSessionItem(COMPANY_LOCATION_KEY, {
+          companyLocationId,
+          customerSubject,
+        } satisfies StoredCompanyLocation);
       } else {
         session.removeSessionItem(COMPANY_LOCATION_KEY);
       }

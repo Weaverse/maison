@@ -970,3 +970,113 @@ export async function postThemeCart(
     headers: new Headers(result.headers),
   };
 }
+
+type UrlCartContext = Parameters<typeof postThemeCart>[0];
+
+/** The response for a cart link Shopify refused or did not answer. */
+function cartLinkFailure(status: number | undefined, message: string) {
+  return status === 502
+    ? new Response("The cart is unavailable. Please try again.", {
+        status: 503,
+        headers: { "Cache-Control": "no-store", "Retry-After": "5" },
+      })
+    : new Response(message, {
+        status: 410,
+        headers: { "Cache-Control": "no-store" },
+      });
+}
+
+/**
+ * A cart permalink (`/cart/<variant>:<qty>[?discount=CODE]`): a new cart with
+ * those lines, and the code, straight to checkout.
+ *
+ * Classic Hydrogen created the cart with its lines and code in one mutation,
+ * so the shopper reached checkout with everything the link promised or not at
+ * all. Here the cart is created with the code and the buyer on it, and then
+ * the lines go in through the cart endpoint. Either step refused, or not
+ * answered, sends the shopper nowhere near checkout and leaves their own cart
+ * cookie alone: a 410, as before, or a 503 to try again.
+ */
+export async function checkoutFromPermalink(
+  context: UrlCartContext,
+  {
+    lines,
+    discount,
+  }: {
+    lines: { merchandiseId: string; quantity: number }[];
+    discount: string | null;
+  },
+): Promise<Response> {
+  const expired = "Link may be expired. Try checking the URL.";
+  const buyer =
+    (await context.customerAccount.getBuyer().catch(() => undefined)) ?? {};
+  const created = await createBuyerCart(
+    context.storefront,
+    buyer,
+    discount ? { discountCodes: [discount] } : {},
+  );
+  if (created.outcome === "failed") {
+    const failure = created.result as { status?: number };
+    throw cartLinkFailure(failure.status, expired);
+  }
+
+  const added = await postThemeCart(
+    { ...context, request: requestWithCartId(context.request, created.cartId) },
+    { lines },
+  );
+  const checkoutUrl = added.cart?.checkoutUrl;
+  if (added.result.type !== "json" || added.userErrors.length || !checkoutUrl) {
+    const failure = added.result as { status?: number };
+    throw cartLinkFailure(failure.status, expired);
+  }
+
+  const headers = new Headers({
+    "Set-Cookie": createCartCookie(created.cartId),
+  });
+  for (const cookie of added.headers.getSetCookie()) {
+    headers.append("Set-Cookie", cookie);
+  }
+  headers.set("Location", checkoutUrl);
+  return new Response(null, { status: 302, headers });
+}
+
+/**
+ * `/discount/<code>`: applies the code to the cart, or creates a cart with
+ * it, then sends the shopper to `location`.
+ *
+ * A change Shopify refuses or does not answer (the cart could not be moved to
+ * the buyer, or created for them) is answered as such rather than as the
+ * applied discount the link promised. A code Shopify accepts but finds not
+ * applicable to the cart is not a refusal; it shows as such in the cart, as
+ * before.
+ */
+export async function applyDiscountFromUrl(
+  context: UrlCartContext & { cart: { getCartId(): string | undefined } },
+  { code, location }: { code: string; location: string },
+): Promise<Response> {
+  const headers = new Headers({ Location: location });
+  const refused = "This discount link could not be applied.";
+
+  if (context.cart.getCartId()) {
+    const applied = await postThemeCart(context, { discountCodes: [code] });
+    if (applied.result.type === "error") {
+      throw cartLinkFailure(applied.result.status, refused);
+    }
+    for (const cookie of applied.headers.getSetCookie()) {
+      headers.append("Set-Cookie", cookie);
+    }
+  } else {
+    const buyer =
+      (await context.customerAccount.getBuyer().catch(() => undefined)) ?? {};
+    const created = await createBuyerCart(context.storefront, buyer, {
+      discountCodes: [code],
+    });
+    if (created.outcome === "failed") {
+      const failure = created.result as { status?: number };
+      throw cartLinkFailure(failure.status, refused);
+    }
+    headers.append("Set-Cookie", createCartCookie(created.cartId));
+  }
+
+  return new Response(null, { status: 303, headers });
+}

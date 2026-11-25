@@ -1,6 +1,5 @@
 import type { LoaderFunctionArgs } from "react-router";
-import { postThemeCart } from "~/.server/cart";
-import { requestWithCartId } from "~/utils/cart-ownership";
+import { checkoutFromPermalink } from "~/.server/cart";
 
 /**
  * Automatically creates a new cart based on the URL and redirects straight to checkout.
@@ -33,46 +32,13 @@ export async function loader({ request, context, params }: LoaderFunctionArgs) {
       quantity: Number.parseInt(quantity, 10),
     };
   });
-  const discount = new URL(request.url).searchParams.get("discount");
-
-  // Always a new cart, as before: the request goes in without a cart, so the
-  // cart endpoint creates one, with a signed-in buyer on it from the start.
-  const created = await postThemeCart(
-    {
-      request: requestWithCartId(request, undefined),
-      storefront,
-      customerAccount,
-    },
-    { lines },
+  // Always a new cart, with the code and a signed-in buyer on it, straight
+  // to checkout; refused or unanswered, never to checkout (see
+  // `checkoutFromPermalink`).
+  return checkoutFromPermalink(
+    { request, storefront, customerAccount },
+    { lines, discount: new URL(request.url).searchParams.get("discount") },
   );
-  if (!created.cart?.id || created.userErrors.length) {
-    throw new Response("Link may be expired. Try checking the URL.", {
-      status: 410,
-    });
-  }
-
-  const headers = created.headers;
-  let checkoutUrl = created.cart.checkoutUrl;
-  if (discount) {
-    const discounted = await postThemeCart(
-      {
-        request: requestWithCartId(request, created.cart.id),
-        storefront,
-        customerAccount,
-      },
-      { discountCodes: [discount] },
-    );
-    for (const cookie of discounted.headers.getSetCookie()) {
-      headers.append("Set-Cookie", cookie);
-    }
-    checkoutUrl = discounted.cart?.checkoutUrl ?? checkoutUrl;
-  }
-
-  if (!checkoutUrl) {
-    throw new Error("No checkout URL found");
-  }
-  headers.set("Location", checkoutUrl);
-  return new Response(null, { status: 302, headers });
 }
 
 export default function Component() {

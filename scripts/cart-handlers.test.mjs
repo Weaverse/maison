@@ -7,7 +7,12 @@ import {
   createShopifyRequestContext,
   defineShopifyI18n,
 } from "@shopify/hydrogen";
-import { createThemeCartHandlers, postThemeCart } from "../app/.server/cart.ts";
+import {
+  applyDiscountFromUrl,
+  checkoutFromPermalink,
+  createThemeCartHandlers,
+  postThemeCart,
+} from "../app/.server/cart.ts";
 import { requestWithCartId } from "../app/utils/cart-ownership.ts";
 
 const ORIGIN = "https://shop.example";
@@ -262,4 +267,211 @@ test("a cart change from a URL follows the cart endpoint's rules", async () => {
       .getSetCookie()
       .some((cookie) => cookie.startsWith("cart=created-token")),
   );
+});
+
+const signedInB2B = {
+  getBuyer: async () => B2B_BUYER,
+  setCompanyLocationId: () => {},
+};
+const LINES = [
+  { merchandiseId: "gid://shopify/ProductVariant/1", quantity: 2 },
+];
+const refuse = (field, message) => () => ({
+  data: {
+    [field]: {
+      cart: null,
+      userErrors: [{ code: "INVALID", field: ["input"], message }],
+    },
+  },
+});
+
+async function rejects(promise) {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof Response) {
+      return error;
+    }
+    throw error;
+  }
+  assert.fail("expected the flow to answer with an error response");
+}
+
+test("a permalink creates its cart with the code and buyer, then goes to checkout", async () => {
+  const { storefront, calls } = recordingStorefront();
+  const response = await checkoutFromPermalink(
+    {
+      request: new Request(`${ORIGIN}/cart/1:2?discount=SPRING`, {
+        headers: { Cookie: "cart=existing-token" },
+      }),
+      storefront,
+      customerAccount: signedInB2B,
+    },
+    { lines: LINES, discount: "SPRING" },
+  );
+  assert.deepEqual(
+    calls.map((call) => call.name),
+    ["ThemeCartCreateForBuyer", "ThemeCartBuyerIdentity", "CartLinesAdd"],
+  );
+  // The code is on the cart from the moment it exists, with the buyer.
+  assert.deepEqual(calls[0].variables.input.discountCodes, ["SPRING"]);
+  assert.equal(
+    calls[0].variables.input.buyerIdentity.companyLocationId,
+    "gid://shopify/CompanyLocation/7",
+  );
+  // A new cart, not the one the browser held.
+  assert.equal(calls[2].variables.cartId, CREATED);
+  assert.equal(response.status, 302);
+  assert.match(response.headers.get("Location"), /checkouts/);
+  assert.ok(
+    response.headers
+      .getSetCookie()
+      .some((cookie) => cookie.startsWith("cart=created-token")),
+  );
+});
+
+test("a permalink whose code or lines Shopify refuses never reaches checkout", async () => {
+  // The code refused: the cart is never created, so no lines either.
+  const code = recordingStorefront({
+    ThemeCartCreateForBuyer: refuse("cartCreate", "Discount code is invalid."),
+  });
+  const codeRefused = await rejects(
+    checkoutFromPermalink(
+      {
+        request: new Request(`${ORIGIN}/cart/1:2?discount=NOPE`),
+        storefront: code.storefront,
+        customerAccount: signedInB2B,
+      },
+      { lines: LINES, discount: "NOPE" },
+    ),
+  );
+  assert.equal(codeRefused.status, 410);
+  assert.equal(codeRefused.headers.get("Location"), null);
+  assert.deepEqual(
+    code.calls.map((call) => call.name),
+    ["ThemeCartCreateForBuyer"],
+  );
+
+  // The lines refused: no checkout, and no cookie for the half-built cart.
+  const lines = recordingStorefront({
+    CartLinesAdd: refuse("cartLinesAdd", "Variant is unavailable."),
+  });
+  const linesRefused = await rejects(
+    checkoutFromPermalink(
+      {
+        request: new Request(`${ORIGIN}/cart/1:2`),
+        storefront: lines.storefront,
+        customerAccount: signedInB2B,
+      },
+      { lines: LINES, discount: null },
+    ),
+  );
+  assert.equal(linesRefused.status, 410);
+  assert.equal(linesRefused.headers.get("Location"), null);
+  assert.equal(linesRefused.headers.getSetCookie().length, 0);
+
+  // Shopify not answering is a retry, not an expired link.
+  const down = recordingStorefront({
+    ThemeCartCreateForBuyer: new Error("Storefront API timed out"),
+  });
+  const unanswered = await rejects(
+    checkoutFromPermalink(
+      {
+        request: new Request(`${ORIGIN}/cart/1:2`),
+        storefront: down.storefront,
+        customerAccount: signedInB2B,
+      },
+      { lines: LINES, discount: null },
+    ),
+  );
+  assert.equal(unanswered.status, 503);
+});
+
+test("a discount link refused by Shopify is not answered as applied", async () => {
+  // An existing cart that cannot be moved to the buyer keeps its codes.
+  const moved = recordingStorefront({
+    ThemeCartBuyerIdentity: () => ({
+      data: {
+        cartBuyerIdentityUpdate: {
+          cart: null,
+          userErrors: [
+            {
+              code: "INVALID",
+              field: ["buyerIdentity", "companyLocationId"],
+              message: "Company location is not accessible.",
+            },
+          ],
+        },
+      },
+    }),
+  });
+  const withCart = await rejects(
+    applyDiscountFromUrl(
+      {
+        request: new Request(`${ORIGIN}/discount/SPRING`, {
+          headers: { Cookie: "cart=existing-token" },
+        }),
+        storefront: moved.storefront,
+        customerAccount: signedInB2B,
+        cart: { getCartId: () => EXISTING },
+      },
+      { code: "SPRING", location: "/products" },
+    ),
+  );
+  assert.equal(withCart.status, 410);
+  assert.equal(withCart.headers.get("Location"), null);
+  assert.deepEqual(
+    moved.calls.map((call) => call.name),
+    ["ThemeCartBuyerIdentity"],
+  );
+
+  // No cart: the cart the code would be created on is refused.
+  const none = recordingStorefront({
+    ThemeCartCreateForBuyer: refuse("cartCreate", "Discount code is invalid."),
+  });
+  const withoutCart = await rejects(
+    applyDiscountFromUrl(
+      {
+        request: new Request(`${ORIGIN}/discount/NOPE`),
+        storefront: none.storefront,
+        customerAccount: signedInB2B,
+        cart: { getCartId: () => undefined },
+      },
+      { code: "NOPE", location: "/" },
+    ),
+  );
+  assert.equal(withoutCart.status, 410);
+  assert.equal(withoutCart.headers.getSetCookie().length, 0);
+});
+
+test("an applied discount link goes on to its page", async () => {
+  const { storefront, calls } = recordingStorefront({
+    CartDiscountCodesUpdate: () => ({
+      data: {
+        cartDiscountCodesUpdate: {
+          cart: hydrogenCart(EXISTING),
+          userErrors: [],
+          warnings: [],
+        },
+      },
+    }),
+  });
+  const response = await applyDiscountFromUrl(
+    {
+      request: new Request(`${ORIGIN}/discount/SPRING`, {
+        headers: { Cookie: "cart=existing-token" },
+      }),
+      storefront,
+      customerAccount: signedInB2B,
+      cart: { getCartId: () => EXISTING },
+    },
+    { code: "SPRING", location: "/products?sort=new" },
+  );
+  assert.deepEqual(
+    calls.map((call) => call.name),
+    ["ThemeCartBuyerIdentity", "CartDiscountCodesUpdate"],
+  );
+  assert.deepEqual(calls[1].variables.discountCodes, ["SPRING"]);
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get("Location"), "/products?sort=new");
 });

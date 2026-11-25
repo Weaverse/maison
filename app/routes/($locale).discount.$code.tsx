@@ -1,6 +1,5 @@
-import { createCartCookie } from "@shopify/hydrogen";
 import type { LoaderFunctionArgs } from "react-router";
-import { createBuyerCart, postThemeCart } from "~/.server/cart";
+import { applyDiscountFromUrl } from "~/.server/cart";
 import { safeRedirectPath } from "~/utils/cart";
 
 /**
@@ -29,42 +28,17 @@ export async function loader({ request, context, params }: LoaderFunctionArgs) {
   searchParams.delete("redirect");
   searchParams.delete("return_to");
   const query = searchParams.toString();
-  const headers = new Headers({
-    Location: query
-      ? `${redirectParam}${redirectParam.includes("?") ? "&" : "?"}${query}`
-      : redirectParam,
-  });
+  const location = query
+    ? `${redirectParam}${redirectParam.includes("?") ? "&" : "?"}${query}`
+    : redirectParam;
 
-  if (code) {
-    if (cart.getCartId()) {
-      // Through the cart endpoint, so the cart moves to the buyer first and a
-      // refused move leaves it as it was. The code replaces the cart's codes,
-      // as before.
-      const { result, headers: cartHeaders } = await postThemeCart(
-        { request, storefront, customerAccount },
-        { discountCodes: [code] },
-      );
-      if (result.type === "error") {
-        console.warn("[cart] discount by URL refused:", result.error);
-      }
-      for (const cookie of cartHeaders.getSetCookie()) {
-        headers.append("Set-Cookie", cookie);
-      }
-    } else {
-      // No cart yet: one is created with the code, and with a signed-in
-      // buyer on it from the start.
-      const created = await createBuyerCart(
-        storefront,
-        (await customerAccount.getBuyer().catch(() => undefined)) ?? {},
-        { discountCodes: [code] },
-      );
-      if (created.outcome === "created") {
-        headers.append("Set-Cookie", createCartCookie(created.cartId));
-      } else {
-        console.warn("[cart] discount by URL refused:", created.result);
-      }
-    }
+  if (!code) {
+    return new Response(null, { status: 303, headers: { Location: location } });
   }
-
-  return new Response(null, { status: 303, headers });
+  // Applied to the cart, or a cart created with it; refused or unanswered,
+  // answered as such (see `applyDiscountFromUrl`).
+  return applyDiscountFromUrl(
+    { request, storefront, customerAccount, cart },
+    { code, location },
+  );
 }

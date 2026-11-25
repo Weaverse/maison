@@ -81,3 +81,48 @@ export async function currentCartCustomerSubject(
   }
   return tokenSubject(tokens);
 }
+
+/**
+ * The signed-in customer's `sub`, read from the session as it stands — no
+ * token refresh. `undefined` when the session holds no usable ID token.
+ */
+export function sessionCustomerSubject(
+  session: SessionReader,
+): string | undefined {
+  const tokens = sessionTokens(session);
+  return tokens ? tokenSubject(tokens) : undefined;
+}
+
+/** What the session stores for the B2B company location a buyer chose. */
+export type StoredCompanyLocation = {
+  companyLocationId: string;
+  /** The `sub` of the customer who chose it. */
+  customerSubject: string;
+};
+
+/**
+ * The company location stored for `customerSubject`, or `undefined`.
+ *
+ * A location belongs to the customer who picked it. Stored on its own it
+ * outlived their session: Hydrogen's sign-out clears only its own customer
+ * data, so the next customer to sign in on the browser was priced at the
+ * previous one's location. Anything stored for someone else, stored before
+ * this shape (a bare id), or read with nobody signed in yields nothing.
+ */
+export function companyLocationFor(
+  stored: unknown,
+  customerSubject: string | undefined,
+): string | undefined {
+  if (
+    !customerSubject ||
+    !stored ||
+    typeof stored !== "object" ||
+    !("companyLocationId" in stored) ||
+    !("customerSubject" in stored) ||
+    typeof stored.companyLocationId !== "string" ||
+    stored.customerSubject !== customerSubject
+  ) {
+    return;
+  }
+  return stored.companyLocationId;
+}
