@@ -1,4 +1,9 @@
-import { getShopAnalytics, gql, type StorefrontApi } from "@shopify/hydrogen";
+import {
+  gql,
+  type ShopifyScriptsI18n,
+  type ShopifyScriptsShop,
+  type StorefrontApi,
+} from "@shopify/hydrogen";
 import type { AppLoadContext, LoaderFunctionArgs } from "react-router";
 import invariant from "tiny-invariant";
 import type { EnhancedMenu } from "~/types/menu";
@@ -57,18 +62,7 @@ export async function loadCriticalData({
     layout,
     seo,
     cart,
-    shop: getShopAnalytics({
-      storefront,
-      publicStorefrontId: env.PUBLIC_STOREFRONT_ID,
-    }),
-    consent: {
-      checkoutDomain: env.PUBLIC_CHECKOUT_DOMAIN,
-      storefrontAccessToken: env.PUBLIC_STOREFRONT_API_TOKEN,
-      withPrivacyBanner: false,
-      // localize the privacy banner
-      country: storefront.locale.country,
-      language: storefront.locale.language,
-    },
+    shopifyScripts: getShopifyScriptsConfig(context, layout.shop.id),
     // From the context rather than `storefront.locale`: that one is resolved
     // from the URL alone, before Shopify has confirmed the locale is live.
     selectedLocale: localization.selectedLocale,
@@ -431,3 +425,40 @@ export type ParentMenuItemFragment = MenuFragment["items"][number];
 export type ChildMenuItemFragment = ParentMenuItemFragment["items"][number];
 export type ShopFragment = LayoutQuery["shop"];
 export type SwatchesQuery = StorefrontApi.ResultOf<typeof SWATCHES_QUERY>;
+
+/**
+ * The props of `<ShopifyScripts>` (replaces classic `getShopAnalytics` and
+ * the `<Analytics.Provider>` consent config). Per market, never per shopper.
+ *
+ * - `shopId`: the numeric `SHOP_ID` when set, else the Shop GID from the
+ *   layout query (the analytics bus normalizes both).
+ * - Without a `PUBLIC_STOREFRONT_ID` there is nothing to attribute Hydrogen
+ *   channel analytics to: the channel is `headless` and Shopify's analytics
+ *   script is not loaded.
+ * - `consent`: `no-banner`, as classic `withPrivacyBanner: false` was: only
+ *   the Customer Privacy API loads, no Shopify banner.
+ */
+function getShopifyScriptsConfig(
+  { storefront, env }: AppLoadContext,
+  shopGid: string,
+) {
+  const storefrontId = env.PUBLIC_STOREFRONT_ID || "";
+  const shop: ShopifyScriptsShop = {
+    shopId: env.SHOP_ID || shopGid,
+    storefrontId,
+    myshopifyDomain: env.PUBLIC_STORE_DOMAIN,
+  };
+  const i18n: ShopifyScriptsI18n = {
+    country: storefront.locale.country,
+    language: storefront.locale.language,
+    pathPrefix: storefront.locale.pathPrefix,
+    currency: storefront.locale.currency,
+  };
+  return {
+    shop,
+    i18n,
+    channel: storefrontId ? ("hydrogen" as const) : ("headless" as const),
+    shopifyAnalytics: storefrontId !== "",
+    consent: { mode: "no-banner" as const },
+  };
+}

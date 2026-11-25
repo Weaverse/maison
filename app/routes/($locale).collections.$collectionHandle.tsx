@@ -1,9 +1,4 @@
-import {
-  Analytics,
-  flattenConnection,
-  gql,
-  type StorefrontApi,
-} from "@shopify/hydrogen";
+import { flattenConnection, gql, type StorefrontApi } from "@shopify/hydrogen";
 import type {
   ProductCollectionSortKeys,
   ProductFilter,
@@ -26,6 +21,7 @@ import { unwrapStorefront } from "~/utils/storefront";
 import { WeaverseContent } from "~/weaverse";
 import { getSeoMeta } from "~/utils/seo-meta";
 import { getPaginationVariables } from "~/utils/pagination";
+import { CollectionView } from "~/components/root/analytics-views";
 
 export const headers = routeHeaders;
 
@@ -172,13 +168,8 @@ export default function Collection() {
   return (
     <>
       <WeaverseContent />
-      <Analytics.CollectionView
-        data={{
-          collection: {
-            id: collection.id,
-            handle: collection.handle,
-          },
-        }}
+      <CollectionView
+        collection={{ id: collection.id, handle: collection.handle }}
       />
     </>
   );

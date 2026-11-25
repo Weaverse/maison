@@ -1,3 +1,5 @@
+/* oxlint-disable -- Verbatim port of hydrogen-react 2026.4.3 (see below), kept
+   as the original so scripts/product-options.test.mjs can hold it to it. */
 /**
  * Local port of classic hydrogen-react's product option helpers:
  * `getProductOptions`, `getAdjacentAndFirstAvailableVariants`,
@@ -47,7 +49,6 @@ export type MappedProductOptions = Omit<ProductOption, "optionValues"> & {
 // The original is untyped inside: product data arrives as partial query
 // results, and the public signatures below (copied from the original's
 // declarations) are what callers see.
-// biome-ignore lint/suspicious/noExplicitAny: port of the original
 type Loose = any;
 
 // ---------------------------------------------------------------------------
@@ -116,7 +117,6 @@ function v1Decoder(encodedVariantField: string): number[][] {
   const currentOptionValue: number[] = [];
   let depth = 0;
   let rangeStart: number | null = null;
-  // biome-ignore lint/suspicious/noAssignInExpressions: port of the original
   while ((token = tokenizer.exec(encodedVariantField))) {
     const operation = token[0];
     const optionValueIndex =

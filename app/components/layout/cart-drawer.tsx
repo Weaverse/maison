@@ -1,6 +1,5 @@
 import { ShoppingBagIcon, XIcon } from "@phosphor-icons/react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { useAnalytics } from "@shopify/hydrogen";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { AnimatePresence, motion } from "framer-motion";
@@ -17,7 +16,6 @@ export let toggleCartDrawer = (_open: boolean) => {
 export function CartDrawer() {
   const [open, setOpen] = useState(false);
   toggleCartDrawer = setOpen;
-  const { publish } = useAnalytics();
   const { t } = useTranslation();
   // The store renders on the server with the cart the root loader read, so
   // the count needs no fallback while it loads.
@@ -26,10 +24,7 @@ export function CartDrawer() {
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
-      <Dialog.Trigger
-        onClick={() => publish("custom_sidecart_viewed", { cart })}
-        className="relative flex h-8 w-8 items-center justify-center focus:ring-border"
-      >
+      <Dialog.Trigger className="relative flex h-8 w-8 items-center justify-center focus:ring-border">
         <ShoppingBagIcon className="h-5 w-5" />
         {totalQuantity > 0 && (
           <div

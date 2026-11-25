@@ -1,7 +1,8 @@
-import { Analytics } from "@shopify/hydrogen";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
 import { useSearchParams } from "react-router";
 import { Cart } from "~/components/cart/cart";
+import { useCartData } from "~/components/cart/cart-store";
+import { CartView } from "~/components/root/analytics-views";
 import {
   CART_LINK_UNCONFIRMED_PARAM,
   CART_LINK_UNCONFIRMED_VALUE,
@@ -17,6 +18,8 @@ import {
  */
 export default function CartRoute() {
   const { t } = useTranslation();
+  // Seeded by the root loader, so the cart is already loaded on first render.
+  const cart = useCartData();
   const [searchParams] = useSearchParams();
   // A cart link whose change Shopify did not confirm (`addPermalinkToCurrentCart`).
   const linkUnconfirmed =
@@ -31,14 +34,14 @@ export default function CartRoute() {
             {t("cart.title")}
           </h1>
           {linkUnconfirmed && (
-            <p role="status" className="mb-6 text-sm text-body-subtle">
+            <output className="mb-6 block text-sm text-body-subtle">
               {t("cart.linkUnconfirmed")}
-            </p>
+            </output>
           )}
           <Cart layout="page" />
         </div>
       </div>
-      <Analytics.CartView />
+      <CartView cart={cart} ready />
     </>
   );
 }

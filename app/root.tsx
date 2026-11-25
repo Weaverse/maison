@@ -6,7 +6,7 @@ import "@fontsource/montserrat/700.css";
 // Heading typeface — ships a single 400 weight
 import "@fontsource/belleza/400.css";
 import { TooltipProvider } from "@radix-ui/react-tooltip";
-import { Analytics } from "@shopify/hydrogen";
+import { ShopifyScripts } from "@shopify/hydrogen/react";
 import {
   useThemeSettings,
   useTranslation,
@@ -21,6 +21,7 @@ import {
   Outlet,
   Scripts,
   ScrollRestoration,
+  useNavigate,
   useRouteError,
   useRouteLoaderData,
 } from "react-router";
@@ -33,6 +34,7 @@ import {
   NewsletterPopup,
   useShouldRenderNewsletterPopup,
 } from "./components/newsletter-popup";
+import { CartAnalytics, PageView } from "./components/root/analytics-views";
 import { CustomAnalytics } from "./components/root/custom-analytics";
 import { GenericError } from "./components/root/generic-error";
 import { GlobalLoading } from "./components/root/global-loading";
@@ -44,6 +46,7 @@ import { GlobalStyle } from "./weaverse/style";
 import { type SeoConfig, getSeoMeta } from "~/utils/seo-meta";
 import { useNonce } from "~/utils/nonce";
 import { CartProvider } from "~/components/cart/cart-store";
+import { routeTemplates } from "~/utils/route-templates";
 
 export type RootLoader = typeof loader;
 
@@ -104,6 +107,7 @@ export function ErrorBoundary({ error }: { error: Error }) {
 function RootLayout({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
   const nonce = useNonce();
+  const navigate = useNavigate();
   const data = useRouteLoaderData<RootLoader>("root");
   const locale = data?.selectedLocale ?? DEFAULT_LOCALE;
   const { topbarHeight, topbarText } = useThemeSettings();
@@ -115,27 +119,30 @@ function RootLayout({ children }: { children: React.ReactNode }) {
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         {/*
-         * Pre-initialize window.Shopify as a configurable plain object before
-         * any third-party Shopify script (account.js, embeds) can define it as
-         * non-configurable. Hydrogen's <ShopifyAnalytics> later calls
-         * Object.defineProperty(window, 'Shopify', ...) which crashes with
-         * "Cannot redefine property: Shopify" if it was already locked down.
+         * Shopify's runtime: the `window.Shopify` bootstrap, the analytics
+         * bus (`window.Shopify.analytics`), the Customer Privacy API, Shopify
+         * analytics and Standard Actions, which the cart store sends every
+         * cart change through. First in the head, so the bus exists before
+         * any route publishes and `window.Shopify` is created by plain
+         * assignment before a third-party Shopify script (account.js, embeds)
+         * could define it as non-configurable.
+         *
+         * WebMCP (browser AI agent tools, on by default) is off: Maison had
+         * none, and its cart and checkout run through B2Bridge's rules.
          */}
-        <script
-          nonce={nonce}
-          suppressHydrationWarning
-          dangerouslySetInnerHTML={{
-            __html: "window.Shopify = window.Shopify || {};",
-          }}
-        />
-        {/* Shopify's Standard Actions runtime: the cart store sends every cart
-            change through it. `ShopifyScripts` will load it with the rest of
-            Shopify's scripts once analytics moves over. */}
-        <script
-          type="module"
-          nonce={nonce}
-          src="https://cdn.shopify.com/storefront/standard-actions.js"
-        />
+        {data ? (
+          <ShopifyScripts
+            shop={data.shopifyScripts.shop}
+            i18n={data.shopifyScripts.i18n}
+            analytics={{ channel: data.shopifyScripts.channel }}
+            shopifyAnalytics={data.shopifyScripts.shopifyAnalytics}
+            consent={data.shopifyScripts.consent}
+            routes={routeTemplates}
+            navigate={navigate}
+            webMcp={false}
+            nonce={nonce}
+          />
+        ) : null}
         <link rel="stylesheet" href={styles} />
         <Meta />
         <Links />
@@ -151,10 +158,14 @@ function RootLayout({ children }: { children: React.ReactNode }) {
         className="bg-background text-body antialiased opacity-100! transition-opacity duration-300"
       >
         {data ? (
-          <Analytics.Provider shop={data.shop} consent={data.consent}>
+          <>
+            <PageView />
             {/* Seeded with the cart the root loader read, so the cart and its
                 count render on the server and do not flicker in. */}
             <CartProvider initialData={data.cart}>
+              {/* Cart events from the store, as classic `<Analytics.Provider
+                  cart>` derived them. */}
+              <CartAnalytics />
               <B2BLocationProvider>
                 <TooltipProvider disableHoverableContent>
                   <div
@@ -179,7 +190,7 @@ function RootLayout({ children }: { children: React.ReactNode }) {
               </B2BLocationProvider>
             </CartProvider>
             <CustomAnalytics />
-          </Analytics.Provider>
+          </>
         ) : (
           children
         )}

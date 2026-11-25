@@ -6,7 +6,7 @@ import {
 } from "@phosphor-icons/react";
 import * as Accordion from "@radix-ui/react-accordion";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Analytics, gql, type StorefrontApi } from "@shopify/hydrogen";
+import { gql, type StorefrontApi } from "@shopify/hydrogen";
 import type {
   Filter,
   ProductFilter,
@@ -50,6 +50,7 @@ import { hasField, unwrapStorefront } from "~/utils/storefront";
 import { getSeoMeta } from "~/utils/seo-meta";
 import { Pagination } from "~/components/pagination";
 import { getPaginationVariables } from "~/utils/pagination";
+import { SearchView } from "~/components/root/analytics-views";
 export async function loader({
   request,
   context: { storefront, customerAccount },
@@ -326,9 +327,7 @@ export default function Search() {
       ) : (
         <NoResults searchTerm={searchTerm} recommendations={recommendations} />
       )}
-      <Analytics.SearchView
-        data={{ searchTerm: searchTerm || "", searchResults: products }}
-      />
+      <SearchView searchTerm={searchTerm || ""} searchResults={products} />
     </Section>
   );
 }

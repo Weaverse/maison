@@ -1,5 +1,4 @@
 import { gql, type StorefrontApi } from "@shopify/hydrogen";
-import { AnalyticsPageType } from "@shopify/hydrogen";
 import {
   getWeaverseSeoMeta,
   type PageType,
@@ -43,9 +42,6 @@ export async function loader(args: LoaderFunctionArgs) {
   return {
     shop,
     weaverseData,
-    analytics: {
-      pageType: AnalyticsPageType.home,
-    },
     seo,
   };
 }

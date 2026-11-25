@@ -37,6 +37,7 @@ export function useOptimisticVariant<SelectedVariant, Variants>(
       .then((productWithVariants) => {
         if (productWithVariants) {
           setResolvedVariants(
+            // oxlint-disable-next-line unicorn/no-instanceof-array -- as in the original
             productWithVariants instanceof Array
               ? productWithVariants
               : (
@@ -55,8 +56,7 @@ export function useOptimisticVariant<SelectedVariant, Variants>(
           ),
         );
       });
-    // Same dependency as the original: the variants' content, not identity.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: port of the original
+    // oxlint-disable-next-line react/exhaustive-deps -- Same dependency as the original: the variants' content, not identity.
   }, [JSON.stringify(variants)]);
 
   if (navigation.state === "loading") {

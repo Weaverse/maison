@@ -1,4 +1,3 @@
-import { Analytics } from "@shopify/hydrogen";
 import { useOptimisticVariant } from "~/hooks/use-optimistic-variant";
 import { getAdjacentAndFirstAvailableVariants } from "~/utils/product-options";
 import { getSelectedProductOptions } from "@weaverse/hydrogen/react-router";
@@ -32,6 +31,7 @@ import { WeaverseContent } from "~/weaverse";
 import { unwrapStorefront } from "~/utils/storefront";
 import { getSeoMeta } from "~/utils/seo-meta";
 import { b2bridgeOwnsCheckout } from "~/utils/b2bridge/checkout-routing";
+import { ProductView } from "~/components/root/analytics-views";
 export const headers = routeHeaders;
 
 export async function loadB2BCustomerData(args: LoaderFunctionArgs) {
@@ -297,20 +297,20 @@ export default function Product() {
     <>
       <WeaverseContent />
       {selectedVariant && (
-        <Analytics.ProductView
-          data={{
-            products: [
-              {
-                id: product.id,
-                title: product.title,
-                price: selectedVariant?.price.amount || "0",
-                vendor: product.vendor,
-                variantId: selectedVariant?.id || "",
-                variantTitle: selectedVariant?.title || "",
-                quantity: 1,
-              },
-            ],
-          }}
+        <ProductView
+          products={[
+            {
+              id: product.id,
+              title: product.title,
+              // The loader's price: B2Bridge's for a buyer it prices.
+              price: selectedVariant.price,
+              vendor: product.vendor,
+              variantId: selectedVariant.id,
+              variantTitle: selectedVariant.title,
+              quantity: 1,
+              sku: selectedVariant.sku ?? null,
+            },
+          ]}
         />
       )}
     </>
