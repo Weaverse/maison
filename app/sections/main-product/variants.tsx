@@ -1,4 +1,4 @@
-import type { MappedProductOptions } from "@shopify/hydrogen";
+import type { MappedProductOptions } from "~/utils/product-options";
 import type { ProductVariantFragment } from "~/graphql/fragments";
 import { ProductOptionValues } from "~/components/product/product-option-values";
 import { hasOnlyDefaultVariant } from "~/utils/product";

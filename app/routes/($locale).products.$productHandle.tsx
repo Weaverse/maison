@@ -1,8 +1,6 @@
-import {
-  Analytics,
-  getAdjacentAndFirstAvailableVariants,
-  useOptimisticVariant,
-} from "@shopify/hydrogen";
+import { Analytics } from "@shopify/hydrogen";
+import { useOptimisticVariant } from "~/hooks/use-optimistic-variant";
+import { getAdjacentAndFirstAvailableVariants } from "~/utils/product-options";
 import { getSelectedProductOptions } from "@weaverse/hydrogen/react-router";
 import { useEffect } from "react";
 import type { LoaderFunctionArgs, MetaArgs } from "react-router";

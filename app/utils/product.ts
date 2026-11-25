@@ -1,5 +1,5 @@
 import { gql, type StorefrontApi } from "@shopify/hydrogen";
-import type { MappedProductOptions } from "@shopify/hydrogen";
+import type { MappedProductOptions } from "~/utils/product-options";
 import type { Storefront } from "~/.server/storefront";
 import type { MoneyV2 } from "@shopify/hydrogen/storefront-api-types";
 import invariant from "tiny-invariant";

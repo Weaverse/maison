@@ -1,4 +1,4 @@
-import { mapSelectedProductOptionToObject } from "@shopify/hydrogen";
+import { mapSelectedProductOptionToObject } from "~/utils/product-options";
 import type { MoneyV2 } from "@shopify/hydrogen/storefront-api-types";
 import {
   useThemeSettings,

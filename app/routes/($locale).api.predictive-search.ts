@@ -1,8 +1,5 @@
-import {
-  mapSelectedProductOptionToObject,
-  gql,
-  type StorefrontApi,
-} from "@shopify/hydrogen";
+import { gql, type StorefrontApi } from "@shopify/hydrogen";
+import { mapSelectedProductOptionToObject } from "~/utils/product-options";
 import { data, type LoaderFunctionArgs } from "react-router";
 import { NO_PREDICTIVE_SEARCH_RESULTS } from "~/hooks/use-predictive-search";
 import type {

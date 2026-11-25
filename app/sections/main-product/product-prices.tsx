@@ -1,7 +1,5 @@
-import {
-  getAdjacentAndFirstAvailableVariants,
-  useOptimisticVariant,
-} from "@shopify/hydrogen";
+import { useOptimisticVariant } from "~/hooks/use-optimistic-variant";
+import { getAdjacentAndFirstAvailableVariants } from "~/utils/product-options";
 import {
   createSchema,
   type WeaverseComponentProps,

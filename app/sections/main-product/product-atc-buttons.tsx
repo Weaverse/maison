@@ -1,7 +1,5 @@
-import {
-  getAdjacentAndFirstAvailableVariants,
-  useOptimisticVariant,
-} from "@shopify/hydrogen";
+import { useOptimisticVariant } from "~/hooks/use-optimistic-variant";
+import { getAdjacentAndFirstAvailableVariants } from "~/utils/product-options";
 import {
   createSchema,
   type WeaverseComponentProps,
@@ -33,7 +31,7 @@ export default function ProductATCButtons(props: ProductATCButtonsProps) {
     showShopPayButton,
     ...rest
   } = props;
-  const { product, storeDomain } = useLoaderData<typeof productRouteLoader>();
+  const { product } = useLoaderData<typeof productRouteLoader>();
   const { quantity } = useProductQtyStore();
   const [searchParams] = useSearchParams();
   const sellingPlanId = searchParams.get("selling_plan");
@@ -83,15 +81,14 @@ export default function ProductATCButtons(props: ProductATCButtonsProps) {
       </AddToCartButton>
       */}
       {showShopPayButton && selectedVariant?.availableForSale && (
+        // Links to `/cart/<id>:<qty>?payment=shop_pay` on this storefront.
+        // `server.ts` holds the request to the shopper's own cart, then lets
+        // Hydrogen redirect it to the Online Store permalink on the shop's
+        // Shopify domain: a new cart, without the buyer's identity or
+        // B2Bridge prices.
         <ShopPayButton
           width="100%"
-          variantIdsAndQuantities={[
-            {
-              id: selectedVariant?.id,
-              quantity,
-            },
-          ]}
-          storeDomain={storeDomain}
+          variants={[{ id: selectedVariant.id, quantity }]}
         />
       )}
     </div>

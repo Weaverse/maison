@@ -1,6 +1,6 @@
 import { CaretDownIcon, CaretUpIcon, CheckIcon } from "@phosphor-icons/react";
 import * as Select from "@radix-ui/react-select";
-import { type MappedProductOptions } from "@shopify/hydrogen";
+import type { MappedProductOptions } from "~/utils/product-options";
 import { ShopifyImage } from "~/components/shopify-image";
 import type { ButtonHTMLAttributes } from "react";
 import { useNavigate } from "react-router";
