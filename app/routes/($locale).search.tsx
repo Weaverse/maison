@@ -306,12 +306,13 @@ export default function Search() {
                     "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4",
                   ])}
                 >
-                  {nodes.map((product) => {
-                    // Cast product to any because search results nodes can be anything, but we filtered for PRODUCT
-                    return (
-                      <ProductCard key={product.id} product={product as any} />
-                    );
-                  })}
+                  {/* `search` answers with a union of searchable types; the
+                      query asks for products only, and only they render. */}
+                  {nodes
+                    .filter((node) => hasField(node, "id"))
+                    .map((product) => (
+                      <ProductCard key={product.id} product={product} />
+                    ))}
                 </div>
                 {hasNextPage && (
                   <NextLink
