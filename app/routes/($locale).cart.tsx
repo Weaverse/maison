@@ -1,131 +1,17 @@
-import {
-  Analytics,
-  CartForm,
-  type CartQueryDataReturn,
-} from "@shopify/hydrogen";
-import type {
-  CartBuyerIdentityInput,
-  CartLineInput,
-  CartLineUpdateInput,
-} from "@shopify/hydrogen/storefront-api-types";
+import { Analytics } from "@shopify/hydrogen";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
-import {
-  type ActionFunctionArgs,
-  Await,
-  data,
-  type LoaderFunctionArgs,
-  redirect,
-  useRouteLoaderData,
-} from "react-router";
-import type { CartApiQueryFragment } from "storefront-api.generated";
-import invariant from "tiny-invariant";
 import { Cart } from "~/components/cart/cart";
-import type { RootLoader } from "~/root";
 
-export async function action({ request, context }: ActionFunctionArgs) {
-  if (context.cartIdentityUnavailable) {
-    throw new Response("Cart identity unavailable", { status: 503 });
-  }
-  const { cart } = context;
-  const formData = await request.formData();
-  const { action: cartFormAction, inputs } = CartForm.getFormInput(formData);
-  invariant(cartFormAction, "No cartAction defined");
-
-  const status = 200;
-  let result: CartQueryDataReturn;
-
-  switch (cartFormAction) {
-    case CartForm.ACTIONS.LinesAdd:
-      result = await cart.addLines(inputs.lines as CartLineInput[]);
-      break;
-    case CartForm.ACTIONS.LinesUpdate:
-      result = await cart.updateLines(inputs.lines as CartLineUpdateInput[]);
-      break;
-    case CartForm.ACTIONS.LinesRemove:
-      result = await cart.removeLines(inputs.lineIds as string[]);
-      break;
-    case CartForm.ACTIONS.NoteUpdate: {
-      const cartNote = inputs.cartNote as string;
-      if (cartNote) {
-        result = await cart.updateNote(cartNote);
-      }
-      break;
-    }
-    case CartForm.ACTIONS.DiscountCodesUpdate: {
-      const formDiscountCode = inputs.discountCode;
-
-      // User inputted discount code
-      const discountCodes = (
-        formDiscountCode ? [formDiscountCode] : []
-      ) as string[];
-
-      // Combine discount codes already applied on cart
-      discountCodes.push(...(inputs.discountCodes as string[]));
-
-      result = await cart.updateDiscountCodes(discountCodes);
-      break;
-    }
-    case CartForm.ACTIONS.GiftCardCodesUpdate: {
-      const formGiftCardCode = inputs.giftCardCode;
-      const giftCardCodes = (
-        formGiftCardCode ? [formGiftCardCode] : []
-      ) as string[];
-      giftCardCodes.push(...(inputs.giftCardCodes as string[]));
-      result = await cart.updateGiftCardCodes(giftCardCodes);
-      break;
-    }
-    case CartForm.ACTIONS.GiftCardCodesRemove: {
-      const giftCardIds = inputs.giftCardCodes as string[];
-      result = await cart.removeGiftCardCodes(giftCardIds);
-      break;
-    }
-    case CartForm.ACTIONS.BuyerIdentityUpdate:
-      result = await cart.updateBuyerIdentity({
-        ...(inputs.buyerIdentity as CartBuyerIdentityInput),
-      });
-      break;
-    default:
-      invariant(false, `${cartFormAction} cart action is not defined`);
-  }
-
-  /**
-   * The Cart ID may change after each mutation. We need to update it each time in the session.
-   */
-  const headers = cart.setCartId(result.cart.id);
-
-  const redirectTo = formData.get("redirectTo") ?? null;
-  if (typeof redirectTo === "string" && isLocalPath(redirectTo)) {
-    // status = 303;
-    // headers.set("Location", redirectTo);
-    return redirect(redirectTo, { headers });
-  }
-
-  const { cart: cartResult, errors, userErrors } = result;
-
-  return data(
-    {
-      cart: cartResult,
-      userErrors,
-      errors,
-    },
-    { status, headers },
-  );
-}
-
-export async function loader({ context }: LoaderFunctionArgs) {
-  if (context.cartIdentityUnavailable) {
-    throw new Response("Cart identity unavailable", { status: 503 });
-  }
-  const { cart } = context;
-  return await cart.get();
-}
-
+/**
+ * The cart page.
+ *
+ * It reads the cart store, which the root loader seeds with the shopper's
+ * cart, so the page renders the cart on the server, with or without
+ * JavaScript. Every change goes to the cart endpoint (`/api/cart`); the
+ * classic `CartForm` action that lived here is gone.
+ */
 export default function CartRoute() {
   const { t } = useTranslation();
-  const rootData = useRouteLoaderData<RootLoader>("root");
-  if (!rootData) {
-    return null;
-  }
 
   return (
     <>
@@ -134,34 +20,10 @@ export default function CartRoute() {
           <h1 className="mb-8 font-serif text-[28px] font-normal leading-[1.1] tracking-[-0.02em] md:text-[37px]">
             {t("cart.title")}
           </h1>
-          <Await resolve={rootData?.cart}>
-            {(cart) => (
-              <Cart layout="page" cart={cart as CartApiQueryFragment} />
-            )}
-          </Await>
+          <Cart layout="page" />
         </div>
       </div>
       <Analytics.CartView />
     </>
   );
-}
-
-/**
- * Validates that a url is local
- * @param url
- * @returns `true` if local `false`if external domain
- */
-export function isLocalPath(url: string) {
-  try {
-    // We don't want to redirect cross domain,
-    // doing so could create fishing vulnerability
-    // If `new URL()` succeeds, it's a fully qualified
-    // url which is cross domain. If it fails, it's just
-    // a path, which will be the current domain.
-    new URL(url);
-  } catch (e) {
-    return true;
-  }
-
-  return false;
 }

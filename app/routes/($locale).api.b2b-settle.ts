@@ -140,7 +140,7 @@ async function settleUnlocked(context: ActionFunctionArgs["context"]) {
       return result?.cart ? null : "no cart in mutation result";
     };
 
-    let latest = cart;
+    let latestCartId = cart?.id;
     let failed = false;
     try {
       if (updates.length > 0) {
@@ -150,7 +150,7 @@ async function settleUnlocked(context: ActionFunctionArgs["context"]) {
           console.warn("[B2Bridge] cart not settled, update refused:", problem);
           failed = true;
         } else {
-          latest = result.cart;
+          latestCartId = result.cart?.id;
         }
       }
       if (!failed && removals.length > 0) {
@@ -163,7 +163,7 @@ async function settleUnlocked(context: ActionFunctionArgs["context"]) {
           );
           failed = true;
         } else {
-          latest = result.cart;
+          latestCartId = result.cart?.id;
         }
       }
     } catch (error) {
@@ -171,8 +171,8 @@ async function settleUnlocked(context: ActionFunctionArgs["context"]) {
       failed = true;
     }
 
-    if (latest?.id) {
-      for (const [name, value] of context.cart.setCartId(latest.id)) {
+    if (latestCartId) {
+      for (const [name, value] of context.cart.setCartId(latestCartId)) {
         headers.set(name, value);
       }
     }

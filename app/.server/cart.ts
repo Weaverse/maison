@@ -342,13 +342,15 @@ async function isAddRequest(request: Request) {
 }
 
 /**
- * Creates an empty cart with the buyer on it: their access token, and their
- * B2B company location or else the request's country. A refusal or no
- * answer creates nothing and returns the error to send.
+ * Creates a cart with the buyer on it: their access token, and their B2B
+ * company location or else the request's country. Empty, unless `input`
+ * adds to it (discount codes). A refusal or no answer creates nothing and
+ * returns the error to send.
  */
-async function createBuyerCart(
+export async function createBuyerCart(
   storefront: Storefront,
   buyer: CartBuyer,
+  input: { discountCodes?: string[] } = {},
 ): Promise<
   | { outcome: "created"; cartId: string }
   | { outcome: "failed"; result: ShopifyRouteHandlerResult }
@@ -358,6 +360,7 @@ async function createBuyerCart(
     const { data, errors } = await storefront.graphql(CART_CREATE_FOR_BUYER, {
       variables: {
         input: {
+          ...input,
           buyerIdentity: {
             ...(companyLocationId
               ? { companyLocationId }
@@ -694,5 +697,276 @@ export function createThemeCartHandlers({
         return { type: "json", data: { userErrors } };
       },
     ),
+  };
+}
+
+const SERVER_CART_LINES_UPDATE = gql(`
+  mutation ThemeServerCartLinesUpdate(
+    $cartId: ID!
+    $lines: [CartLineUpdateInput!]!
+    $country: CountryCode
+    $language: LanguageCode
+  ) @inContext(country: $country, language: $language) {
+    cartLinesUpdate(cartId: $cartId, lines: $lines) {
+      cart {
+        id
+        attributes {
+          key
+          value
+        }
+        lines(first: 250) {
+          nodes {
+            id
+            quantity
+            merchandise {
+              ... on ProductVariant {
+                id
+              }
+            }
+          }
+        }
+      }
+      userErrors {
+        code
+        field
+        message
+      }
+    }
+  }
+`);
+
+const SERVER_CART_LINES_REMOVE = gql(`
+  mutation ThemeServerCartLinesRemove(
+    $cartId: ID!
+    $lineIds: [ID!]!
+    $country: CountryCode
+    $language: LanguageCode
+  ) @inContext(country: $country, language: $language) {
+    cartLinesRemove(cartId: $cartId, lineIds: $lineIds) {
+      cart {
+        id
+        attributes {
+          key
+          value
+        }
+        lines(first: 250) {
+          nodes {
+            id
+            quantity
+            merchandise {
+              ... on ProductVariant {
+                id
+              }
+            }
+          }
+        }
+      }
+      userErrors {
+        code
+        field
+        message
+      }
+    }
+  }
+`);
+
+const SERVER_CART_ATTRIBUTES_UPDATE = gql(`
+  mutation ThemeServerCartAttributesUpdate(
+    $cartId: ID!
+    $attributes: [AttributeInput!]!
+    $country: CountryCode
+    $language: LanguageCode
+  ) @inContext(country: $country, language: $language) {
+    cartAttributesUpdate(cartId: $cartId, attributes: $attributes) {
+      cart {
+        id
+        attributes {
+          key
+          value
+        }
+        lines(first: 250) {
+          nodes {
+            id
+            quantity
+            merchandise {
+              ... on ProductVariant {
+                id
+              }
+            }
+          }
+        }
+      }
+      userErrors {
+        code
+        field
+        message
+      }
+    }
+  }
+`);
+
+type ServerCartMutation =
+  | typeof SERVER_CART_LINES_UPDATE
+  | typeof SERVER_CART_LINES_REMOVE
+  | typeof SERVER_CART_ATTRIBUTES_UPDATE;
+
+/**
+ * The cart for server-side flows that change it outside the cart store:
+ * B2Bridge's checkout marks and settlement, and the add-by-URL routes.
+ *
+ * Classic Hydrogen gave every loader `context.cart`; Hydrogen 2026.10 serves
+ * the cart only through its handlers. This keeps the few calls those flows
+ * make (`get`, `getCartId`, `updateLines`, `removeLines`, `updateAttributes`,
+ * `setCartId`) with the same results (`{ cart, userErrors, errors }`), on the
+ * cart the ownership gate allowed for this request. `get()` reads through
+ * Hydrogen's cart handler, so it carries the theme's cart fragment.
+ *
+ * While the shopper's identity is unknown there is no cart to read, and every
+ * change is refused with a 503 before it reaches Shopify, as before.
+ */
+export function createServerCart({
+  request,
+  storefront,
+  cartId: allowedCartId,
+  identityUnavailable,
+}: {
+  request: Request;
+  storefront: Storefront;
+  cartId: string | undefined;
+  identityUnavailable: boolean;
+}) {
+  let currentCartId = allowedCartId;
+
+  function refuseWhileWithheld() {
+    if (identityUnavailable) {
+      throw new Response("Cart identity unavailable", { status: 503 });
+    }
+  }
+
+  async function mutate(
+    document: ServerCartMutation,
+    variables: Record<string, unknown>,
+  ) {
+    refuseWhileWithheld();
+    if (!currentCartId) {
+      throw new Error("There is no cart to change");
+    }
+    const { data, errors } = await storefront.graphql(document, {
+      variables: { cartId: currentCartId, ...variables } as never,
+    });
+    const payload = data
+      ? Object.values(data as Record<string, unknown>)[0]
+      : undefined;
+    const { cart, userErrors } = (payload ?? {}) as {
+      cart?: {
+        id: string;
+        attributes: { key: string; value: string | null }[];
+        lines: {
+          nodes: {
+            id: string;
+            quantity: number;
+            merchandise: { id?: string };
+          }[];
+        };
+      } | null;
+      userErrors?: CartUserError[];
+    };
+    return { cart: cart ?? null, userErrors: userErrors ?? [], errors };
+  }
+
+  return {
+    /** The cart this request may use, if any. */
+    getCartId() {
+      return currentCartId;
+    },
+    async get() {
+      if (!currentCartId) {
+        return null;
+      }
+      const { data } = await cartHandlers.get({
+        storefrontClient: storefront,
+        request: requestWithCartId(request, currentCartId),
+      });
+      return data.cart;
+    },
+    updateLines(lines: { id: string; quantity: number }[]) {
+      return mutate(SERVER_CART_LINES_UPDATE, { lines });
+    },
+    removeLines(lineIds: string[]) {
+      return mutate(SERVER_CART_LINES_REMOVE, { lineIds });
+    },
+    updateAttributes(attributes: { key: string; value: string }[]) {
+      return mutate(SERVER_CART_ATTRIBUTES_UPDATE, { attributes });
+    },
+    /** Points the cart cookie at `cartId`; returns the headers to send. */
+    setCartId(cartId: string) {
+      refuseWhileWithheld();
+      currentCartId = cartId;
+      return new Headers({ "Set-Cookie": createCartCookie(cartId) });
+    },
+  };
+}
+
+export type ServerCart = ReturnType<typeof createServerCart>;
+
+/**
+ * Runs a cart change through the theme's `POST /api/cart`, for routes that
+ * change the cart from a URL rather than a form (`/cart/add/:id`, cart
+ * permalinks). Every rule the cart endpoint applies applies here too: the
+ * cart moves to the buyer first, a signed-in buyer's new cart is created with
+ * them on it, and a refused move stops the change.
+ *
+ * `request` is the route's request, which carries only the cart the
+ * ownership gate allowed; pass it through `requestWithCartId` to act on
+ * another cart, or on none to create a new one.
+ */
+export async function postThemeCart(
+  {
+    request,
+    storefront,
+    customerAccount,
+  }: {
+    request: Request;
+    storefront: Storefront;
+    customerAccount: {
+      getBuyer: () => Promise<CartBuyer | undefined>;
+      setCompanyLocationId: (companyLocationId: string | null) => void;
+    };
+  },
+  body: Record<string, unknown>,
+) {
+  const headers = new Headers({
+    "Content-Type": "application/json",
+    Accept: "application/json",
+  });
+  const cookie = request.headers.get("Cookie");
+  if (cookie) {
+    headers.set("Cookie", cookie);
+  }
+  const handlers = createThemeCartHandlers({
+    getBuyer: customerAccount.getBuyer,
+    setCompanyLocationId: customerAccount.setCompanyLocationId,
+  });
+  const result = await handlers.post({
+    request: new Request(new URL(CART_API_PATH, request.url), {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    }),
+    storefrontClient: storefront,
+    requestContext: storefront.requestContext,
+  });
+  const data =
+    result.type === "json"
+      ? (result.data as {
+          cart?: { id?: string; checkoutUrl?: string } | null;
+          userErrors?: { message: string }[];
+        })
+      : undefined;
+  return {
+    result,
+    cart: data?.cart ?? null,
+    userErrors: data?.userErrors ?? [],
+    headers: new Headers(result.headers),
   };
 }

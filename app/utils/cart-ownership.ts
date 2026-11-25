@@ -137,6 +137,9 @@ const CART_WRITE_ON_ANY_METHOD = [
   /^\/cart\/\d+:\d+(?:,\d+:\d+)*$/,
   // The theme's `/cart/add/:variantId`.
   /^\/cart\/add\/[^/]+$/,
+  // The theme's `/discount/:code`, which applies a code or creates a cart
+  // with it.
+  /^\/discount\/[^/]+$/,
   // Hydrogen's AJAX cart API: `/cart/add.js`, `/cart/change.js`, ...
   /^\/cart\/(?:add|update|change|clear)(?:\.(?:js|json))?$/i,
 ];

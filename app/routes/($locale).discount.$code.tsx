@@ -1,4 +1,7 @@
-import { type LoaderFunctionArgs, redirect } from "react-router";
+import { createCartCookie } from "@shopify/hydrogen";
+import type { LoaderFunctionArgs } from "react-router";
+import { createBuyerCart, postThemeCart } from "~/.server/cart";
+import { safeRedirectPath } from "~/utils/cart";
 
 /**
  * Automatically applies a discount found on the url
@@ -13,37 +16,55 @@ import { type LoaderFunctionArgs, redirect } from "react-router";
  * @preserve
  */
 export async function loader({ request, context, params }: LoaderFunctionArgs) {
-  const { cart } = context;
-  // N.B. This route will probably be removed in the future.
+  const { storefront, customerAccount, cart } = context;
   const { code } = params;
 
   const url = new URL(request.url);
   const searchParams = new URLSearchParams(url.search);
-  let redirectParam =
-    searchParams.get("redirect") || searchParams.get("return_to") || "/";
-
-  if (redirectParam.includes("//")) {
-    // Avoid redirecting to external URLs to prevent phishing attacks
-    redirectParam = "/";
-  }
-
+  // Same-origin paths only: `//host` and `/\host` lead off the site.
+  const redirectParam = safeRedirectPath(
+    searchParams.get("redirect") || searchParams.get("return_to"),
+    "/",
+  );
   searchParams.delete("redirect");
   searchParams.delete("return_to");
+  const query = searchParams.toString();
+  const headers = new Headers({
+    Location: query
+      ? `${redirectParam}${redirectParam.includes("?") ? "&" : "?"}${query}`
+      : redirectParam,
+  });
 
-  const redirectUrl = `${redirectParam}?${searchParams}`;
-
-  if (!code) {
-    return redirect(redirectUrl);
+  if (code) {
+    if (cart.getCartId()) {
+      // Through the cart endpoint, so the cart moves to the buyer first and a
+      // refused move leaves it as it was. The code replaces the cart's codes,
+      // as before.
+      const { result, headers: cartHeaders } = await postThemeCart(
+        { request, storefront, customerAccount },
+        { discountCodes: [code] },
+      );
+      if (result.type === "error") {
+        console.warn("[cart] discount by URL refused:", result.error);
+      }
+      for (const cookie of cartHeaders.getSetCookie()) {
+        headers.append("Set-Cookie", cookie);
+      }
+    } else {
+      // No cart yet: one is created with the code, and with a signed-in
+      // buyer on it from the start.
+      const created = await createBuyerCart(
+        storefront,
+        (await customerAccount.getBuyer().catch(() => undefined)) ?? {},
+        { discountCodes: [code] },
+      );
+      if (created.outcome === "created") {
+        headers.append("Set-Cookie", createCartCookie(created.cartId));
+      } else {
+        console.warn("[cart] discount by URL refused:", created.result);
+      }
+    }
   }
 
-  const result = await cart.updateDiscountCodes([code]);
-  const headers = cart.setCartId(result.cart.id);
-
-  // Using set-cookie on a 303 redirect will not work if the domain origin have port number (:3000)
-  // If there is no cart id and a new cart id is created in the progress, it will not be set in the cookie
-  // on localhost:3000
-  return redirect(redirectUrl, {
-    status: 303,
-    headers,
-  });
+  return new Response(null, { status: 303, headers });
 }

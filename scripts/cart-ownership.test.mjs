@@ -251,6 +251,8 @@ test("every way to create or change a cart is a cart write", () => {
     ["GET", "/cart/41007289663544:1"],
     ["GET", "/vi-vn/cart/41007289663544:1,41007289696312:2"],
     ["GET", "/cart/add/41007289663544"],
+    ["GET", "/discount/FREESHIPPING"],
+    ["GET", "/vi-vn/discount/FREESHIPPING.data"],
     ["GET", "/vi-vn/cart/add/41007289663544.data"],
     // Hydrogen's AJAX cart API.
     ["POST", "/cart/add.js"],

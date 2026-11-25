@@ -1,4 +1,5 @@
 import { WeaverseClient } from "@weaverse/hydrogen/react-router";
+import { createServerCart } from "~/.server/cart";
 import { resolveCartOwnership } from "~/.server/cart-ownership";
 import { createCustomerAccount } from "~/.server/customer-account";
 import { AppSession } from "~/.server/session";
@@ -19,10 +20,13 @@ import { getThemeSchema } from "~/weaverse/schema.server";
  * loaders keep reading `context.storefront`, `context.weaverse` and friends
  * (typed in `env.d.ts`).
  *
- * There is no `context.cart`: the cart is served by Hydrogen's cart handlers,
- * registered in `server.ts`. `cartOwnership` is the theme's verdict on the
- * request's cart (see `resolveCartOwnership`); `server.ts` enforces it before
- * any handler or route runs.
+ * The shopper's cart is served by Hydrogen's cart handlers, registered in
+ * `server.ts`, and read in the browser through the cart store.
+ * `context.cart` is only for the server-side flows that change it outside
+ * the store (`createServerCart`). `cartOwnership` is the theme's verdict on
+ * the request's cart (see `resolveCartOwnership`); `server.ts` enforces it
+ * before any handler or route runs, and `context.cart` only ever holds the
+ * cart it allowed.
  */
 export async function createAppContext(
   request: Request,
@@ -82,8 +86,16 @@ export async function createAppContext(
     localization,
     weaverse,
     cartOwnership,
-    /** No cart may be read, created or changed on this request. */
-    cartIdentityUnavailable: cartOwnership.identityUnavailable,
+    /**
+     * The allowed cart, for server-side flows that change it outside the
+     * cart store (B2Bridge, add-by-URL). See `createServerCart`.
+     */
+    cart: createServerCart({
+      request,
+      storefront,
+      cartId: cartOwnership.cartId,
+      identityUnavailable: cartOwnership.identityUnavailable,
+    }),
   };
 }
 

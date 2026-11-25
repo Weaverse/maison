@@ -7,7 +7,8 @@ import {
   createShopifyRequestContext,
   defineShopifyI18n,
 } from "@shopify/hydrogen";
-import { createThemeCartHandlers } from "../app/.server/cart.ts";
+import { createThemeCartHandlers, postThemeCart } from "../app/.server/cart.ts";
+import { requestWithCartId } from "../app/utils/cart-ownership.ts";
 
 const ORIGIN = "https://shop.example";
 const CREATED = "gid://shopify/Cart/created-token";
@@ -212,5 +213,53 @@ test("an existing cart is moved to the buyer before it changes, or left alone", 
   assert.deepEqual(
     refused.calls.map((call) => call.name),
     ["ThemeCartBuyerIdentity"],
+  );
+});
+
+test("a cart change from a URL follows the cart endpoint's rules", async () => {
+  const customerAccount = {
+    getBuyer: async () => B2B_BUYER,
+    setCompanyLocationId: () => {},
+  };
+  const route = new Request(`${ORIGIN}/cart/add/1`, {
+    headers: { Cookie: "cart=existing-token; theme=dark" },
+  });
+  const lines = [
+    { merchandiseId: "gid://shopify/ProductVariant/1", quantity: 1 },
+  ];
+
+  // The route's cart: moved to the buyer, then changed.
+  const existing = recordingStorefront();
+  const added = await postThemeCart(
+    { request: route, storefront: existing.storefront, customerAccount },
+    { lines },
+  );
+  assert.deepEqual(
+    existing.calls.map((call) => call.name),
+    ["ThemeCartBuyerIdentity", "CartLinesAdd"],
+  );
+  assert.equal(existing.calls[1].variables.cartId, EXISTING);
+  assert.equal(added.cart?.id, EXISTING);
+
+  // A permalink's new cart: created with the buyer on it, whatever cart the
+  // browser holds.
+  const fresh = recordingStorefront();
+  const created = await postThemeCart(
+    {
+      request: requestWithCartId(route, undefined),
+      storefront: fresh.storefront,
+      customerAccount,
+    },
+    { lines },
+  );
+  assert.deepEqual(
+    fresh.calls.map((call) => call.name),
+    ["ThemeCartCreateForBuyer", "CartLinesAdd"],
+  );
+  assert.equal(created.cart?.id, CREATED);
+  assert.ok(
+    created.headers
+      .getSetCookie()
+      .some((cookie) => cookie.startsWith("cart=created-token")),
   );
 });
