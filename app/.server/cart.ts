@@ -16,6 +16,8 @@ import {
   CART_BUYER_IDENTITY_PATH,
   CART_GIFT_CARDS_PATH,
   safeRedirectPath,
+  CART_LINK_UNCONFIRMED_PARAM,
+  CART_LINK_UNCONFIRMED_VALUE,
 } from "~/utils/cart";
 import { SUPPORTED_LOCALES } from "~/utils/const";
 import { cookieCartId, requestWithCartId } from "~/utils/cart-ownership";
@@ -1086,8 +1088,8 @@ export async function checkoutFromPermalink(
  *   (replacing the cart's codes, as `/discount/:code` does).
  * - No answer: Shopify may have added them and only the reply was lost, so
  *   the outcome is unknown. Opening the link again could add them twice, so
- *   the buyer is sent to the cart, which shows what it holds, rather than
- *   told to try again.
+ *   the buyer is sent to the cart, which shows what it holds and asks them to
+ *   check it (`CART_LINK_UNCONFIRMED_PARAM`), rather than told to try again.
  */
 async function addPermalinkToCurrentCart(
   context: UrlCartContext,
@@ -1130,6 +1132,13 @@ async function addPermalinkToCurrentCart(
       "[cart] a permalink's lines got no answer; sending the buyer to the cart:",
       error,
     );
+    // Not silently: the cart page asks them to check what it holds.
+    const unconfirmed = new URL(cartPath, "https://cart.invalid");
+    unconfirmed.searchParams.set(
+      CART_LINK_UNCONFIRMED_PARAM,
+      CART_LINK_UNCONFIRMED_VALUE,
+    );
+    headers.set("Location", `${unconfirmed.pathname}${unconfirmed.search}`);
     return new Response(null, { status: 302, headers });
   }
   if (refusedBy(added)) {

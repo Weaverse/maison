@@ -441,7 +441,9 @@ test("a B2Bridge buyer's failed permalink never invites adding its lines twice",
       { lines: LINES, discount: "SPRING", cartPath: "/cart" },
     );
     assert.equal(response.status, 302);
-    assert.equal(response.headers.get("Location"), "/cart");
+    // The cart page says so rather than showing the cart as if nothing
+    // happened.
+    assert.equal(response.headers.get("Location"), "/cart?link=unconfirmed");
   }
   // The lines refused, last: 410, and they are not in the cart.
   {

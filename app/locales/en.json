@@ -48,7 +48,8 @@
     "b2bContinueToPayment": "Continue to payment",
     "b2bCheckoutFailed": "Could not start checkout. Please try again in a moment.",
     "b2bCheckoutUnconfirmed": "We could not confirm whether your invoice was created. Please check your orders before trying again, so you are not invoiced twice.",
-    "b2bCartChanged": "Your cart no longer meets the order rules. Please review it below."
+    "b2bCartChanged": "Your cart no longer meets the order rules. Please review it below.",
+    "linkUnconfirmed": "We couldn't confirm whether the link added its items. Please check your cart before opening the link again."
   },
   "navigation": {
     "menu": "MENU",

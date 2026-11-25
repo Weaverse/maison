@@ -23,6 +23,14 @@ export const CART_BUYER_IDENTITY_PATH = "/api/cart/buyer-identity";
 export const CART_GIFT_CARDS_PATH = "/api/cart/gift-cards";
 
 /**
+ * Search param on the cart page after a cart link whose change got no answer
+ * from Shopify: the change may or may not have been made, so the page asks
+ * the buyer to check the cart rather than open the link again.
+ */
+export const CART_LINK_UNCONFIRMED_PARAM = "link";
+export const CART_LINK_UNCONFIRMED_VALUE = "unconfirmed";
+
+/**
  * A same-origin path to send a native form post to, or `fallback`. Rejects
  * absolute and protocol-relative URLs (browsers read `/\` as `//` too), so
  * `redirectTo` cannot point anywhere else.
