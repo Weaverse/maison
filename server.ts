@@ -5,18 +5,23 @@ import { cartHandlers, createThemeCartHandlers } from "~/.server/cart";
 import { type AppContext, createAppContext } from "~/.server/context";
 import { getCustomerAccountHandlers } from "~/.server/customer-account";
 import {
+  b2bridgeOwnsCheckout,
+  checkoutRouting,
+} from "~/utils/b2bridge/checkout-routing";
+import {
   finalizeCartCookies,
   refuseCartWrite,
   requestWithBodyCartId,
   requestWithCartId,
 } from "~/utils/cart-ownership";
-import { getCanonicalLocaleRedirect, stripLocalePrefix } from "~/utils/locale";
+import {
+  getCanonicalLocaleRedirect,
+  prefixPathWithLocale,
+  stripLocalePrefix,
+} from "~/utils/locale";
 import { legacyPaginationRedirect } from "~/utils/pagination";
 import { keepCookieResponsesPrivate } from "~/utils/response-privacy";
 import { routeTemplates } from "~/utils/route-templates";
-
-/** A cart permalink: `/cart/41007289663544:1,41007289696312:2`. */
-const CART_PERMALINK_PATH = /^\/cart\/\d+:\d+(?:,\d+:\d+)*$/;
 
 const handleRequest = createRequestHandler(serverBuild, process.env.NODE_ENV);
 
@@ -31,12 +36,13 @@ const handleRequest = createRequestHandler(serverBuild, process.env.NODE_ENV);
  * 2. Refuse cart writes while the shopper's identity is unknown, and hand
  *    everything after this step only the cart the request may use.
  * 3. Send the default locale's prefixed URLs to the root.
- * 4. Let Hydrogen answer the routes it owns (Storefront API proxy, checkout,
+ * 4. Keep a buyer whose order B2Bridge takes off Shopify's checkout.
+ * 5. Let Hydrogen answer the routes it owns (Storefront API proxy, checkout,
  *    Customer Account OAuth, ...).
- * 5. Render the app.
- * 6. Bring the cart cookie and its ownership marker in line, commit the
+ * 6. Render the app.
+ * 7. Bring the cart cookie and its ownership marker in line, commit the
  *    session and apply Shopify's response headers.
- * 7. On a 404, look the path up in Shopify's URL redirects.
+ * 8. On a 404, look the path up in Shopify's URL redirects.
  */
 export default {
   async fetch(
@@ -138,14 +144,39 @@ export default {
         );
       }
 
+      // A signed-in buyer's prices and order come from B2Bridge, paid through
+      // a draft order from the cart page (`/api/b2b-checkout`); an unknown
+      // identity counts as signed in (`b2bridgeOwnsCheckout`). Hydrogen's
+      // `/checkout` and `/buy/...` would take that buyer to Shopify's checkout
+      // at Shopify's price, so they are sent to the cart instead.
+      //
       // Hydrogen answers cart permalinks (`/cart/<variant>:<qty>`) with
       // Shopify's Online Store permalink and defaults them to Shop Pay. That is
       // what the Shop Pay button links to (it always passes `payment`), but a
       // merchant's marketing link keeps the theme's own route: a headless cart
-      // in the shopper's locale, `?discount=` and the regular checkout.
-      const isThemeCartPermalink =
-        CART_PERMALINK_PATH.test(stripLocalePrefix(url.pathname)) &&
-        !url.searchParams.has("payment");
+      // in the shopper's locale, `?discount=` and the regular checkout. A
+      // buyer B2Bridge charges always gets the theme's route, which leaves
+      // them at the cart (`checkoutFromPermalink`). See `checkoutRouting`.
+      const routing = checkoutRouting({
+        pathname: stripLocalePrefix(url.pathname),
+        searchParams: url.searchParams,
+        b2bridgeCheckout: b2bridgeOwnsCheckout(
+          env,
+          cartOwnership.customerSubject,
+        ),
+      });
+      if (routing === "cart") {
+        return finalize(
+          new Response(null, {
+            status: 303,
+            headers: {
+              Location: prefixPathWithLocale("/cart", storefront.locale),
+              "Cache-Control": "no-store",
+            },
+          }),
+        );
+      }
+      const isThemeCartPermalink = routing === "theme-permalink";
 
       const customerAccountHandlers = getCustomerAccountHandlers(env);
       const shopifyRoute = isThemeCartPermalink

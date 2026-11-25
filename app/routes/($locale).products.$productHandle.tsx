@@ -30,6 +30,7 @@ import { WeaverseContent } from "~/weaverse";
 
 import { unwrapStorefront } from "~/utils/storefront";
 import { getSeoMeta } from "~/utils/seo-meta";
+import { b2bridgeOwnsCheckout } from "~/utils/b2bridge/checkout-routing";
 export const headers = routeHeaders;
 
 export async function loadB2BCustomerData(args: LoaderFunctionArgs) {
@@ -213,6 +214,12 @@ export async function loader(args: LoaderFunctionArgs) {
     product,
     weaverseData,
     storeDomain: shop.primaryDomain.url,
+    // B2Bridge takes this buyer's order, so nothing on the page may offer
+    // Shopify's checkout (the Shop Pay button); see `b2bridgeOwnsCheckout`.
+    b2bridgeCheckout: b2bridgeOwnsCheckout(
+      context.env,
+      context.cartOwnership.customerSubject,
+    ),
     seo: seoPayload.product({ product, url: request.url }),
     recommended,
     selectedOptions,

@@ -31,7 +31,8 @@ export default function ProductATCButtons(props: ProductATCButtonsProps) {
     showShopPayButton,
     ...rest
   } = props;
-  const { product } = useLoaderData<typeof productRouteLoader>();
+  const { product, b2bridgeCheckout } =
+    useLoaderData<typeof productRouteLoader>();
   const { quantity } = useProductQtyStore();
   const [searchParams] = useSearchParams();
   const sellingPlanId = searchParams.get("selling_plan");
@@ -80,17 +81,18 @@ export default function ProductATCButtons(props: ProductATCButtonsProps) {
         {atcButtonText}
       </AddToCartButton>
       */}
-      {showShopPayButton && selectedVariant?.availableForSale && (
-        // Links to `/cart/<id>:<qty>?payment=shop_pay` on this storefront.
-        // `server.ts` holds the request to the shopper's own cart, then lets
-        // Hydrogen redirect it to the Online Store permalink on the shop's
-        // Shopify domain: a new cart, without the buyer's identity or
-        // B2Bridge prices.
-        <ShopPayButton
-          width="100%"
-          variants={[{ id: selectedVariant.id, quantity }]}
-        />
-      )}
+      {showShopPayButton &&
+        !b2bridgeCheckout &&
+        selectedVariant?.availableForSale && (
+          // Links to `/cart/<id>:<qty>?payment=shop_pay` on this storefront,
+          // which Hydrogen redirects to Shopify's own checkout at Shopify's
+          // price. Guests only: a buyer B2Bridge charges pays from the cart,
+          // and `server.ts` keeps such a link from reaching checkout for them.
+          <ShopPayButton
+            width="100%"
+            variants={[{ id: selectedVariant.id, quantity }]}
+          />
+        )}
     </div>
   );
 }

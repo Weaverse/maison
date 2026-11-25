@@ -330,6 +330,30 @@ test("a permalink creates its cart with the code and buyer, then goes to checkou
   );
 });
 
+test("a permalink for a buyer B2Bridge charges stops at the cart, not Shopify checkout", async () => {
+  const { storefront, calls } = recordingStorefront();
+  const response = await checkoutFromPermalink(
+    {
+      request: new Request(`${ORIGIN}/vi-vn/cart/1:2`),
+      storefront,
+      customerAccount: signedInB2B,
+    },
+    { lines: LINES, discount: null, cartPath: "/vi-vn/cart" },
+  );
+  // The same cart as for anyone else: created for the buyer, lines added.
+  assert.deepEqual(
+    calls.map((call) => call.name),
+    ["ThemeCartCreateForBuyer", "ThemeCartBuyerIdentity", "CartLinesAdd"],
+  );
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("Location"), "/vi-vn/cart");
+  assert.ok(
+    response.headers
+      .getSetCookie()
+      .some((cookie) => cookie.startsWith("cart=created-token")),
+  );
+});
+
 test("a permalink whose code or lines Shopify refuses never reaches checkout", async () => {
   // The code refused: the cart is never created, so no lines either.
   const code = recordingStorefront({

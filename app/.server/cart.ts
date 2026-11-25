@@ -996,15 +996,22 @@ function cartLinkFailure(status: number | undefined, message: string) {
  * the lines go in through the cart endpoint. Either step refused, or not
  * answered, sends the shopper nowhere near checkout and leaves their own cart
  * cookie alone: a 410, as before, or a 503 to try again.
+ *
+ * `cartPath` is set when B2Bridge takes this buyer's order
+ * (`b2bridgeOwnsCheckout`): the new cart is left at that path, where B2Bridge
+ * prices it and its checkout raises the draft order, instead of at Shopify's
+ * checkout, which would charge Shopify's price.
  */
 export async function checkoutFromPermalink(
   context: UrlCartContext,
   {
     lines,
     discount,
+    cartPath,
   }: {
     lines: { merchandiseId: string; quantity: number }[];
     discount: string | null;
+    cartPath?: string;
   },
 ): Promise<Response> {
   const expired = "Link may be expired. Try checking the URL.";
@@ -1036,7 +1043,7 @@ export async function checkoutFromPermalink(
   for (const cookie of added.headers.getSetCookie()) {
     headers.append("Set-Cookie", cookie);
   }
-  headers.set("Location", checkoutUrl);
+  headers.set("Location", cartPath ?? checkoutUrl);
   return new Response(null, { status: 302, headers });
 }
 
