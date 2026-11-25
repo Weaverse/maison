@@ -395,7 +395,7 @@ test("a B2Bridge buyer's permalink adds to the cart they have, keeping it", asyn
   );
 });
 
-test("a B2Bridge buyer's permalink adds no lines when a step is refused", async () => {
+test("a B2Bridge buyer's failed permalink never invites adding its lines twice", async () => {
   const request = () =>
     new Request(`${ORIGIN}/cart/1:2?discount=SPRING`, {
       headers: { Cookie: "cart=existing-token" },
@@ -429,18 +429,19 @@ test("a B2Bridge buyer's permalink adds no lines when a step is refused", async 
     assert.equal(response.status, 503);
     assert.ok(!calls.some((call) => call.name === "CartLinesAdd"));
   }
-  // The lines unanswered: 503, not the server's 500.
+  // The lines unanswered: Shopify may have added them and lost the reply, so
+  // the buyer is shown the cart rather than invited to open the link again
+  // (which could add them twice).
   {
     const { storefront } = recordingStorefront({
       CartLinesAdd: new Error("Storefront API timed out"),
     });
-    const response = await rejects(
-      checkoutFromPermalink(
-        { request: request(), storefront, customerAccount: signedInB2B },
-        { lines: LINES, discount: null, cartPath: "/cart" },
-      ),
+    const response = await checkoutFromPermalink(
+      { request: request(), storefront, customerAccount: signedInB2B },
+      { lines: LINES, discount: "SPRING", cartPath: "/cart" },
     );
-    assert.equal(response.status, 503);
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("Location"), "/cart");
   }
   // The lines refused, last: 410, and they are not in the cart.
   {

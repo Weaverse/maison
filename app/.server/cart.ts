@@ -1078,11 +1078,16 @@ export async function checkoutFromPermalink(
  *
  * Two changes on an existing cart cannot be made at once the way `cartCreate`
  * made a new cart with both, so the order is chosen for a link that fails and
- * is opened again. Setting the code is the same change every time; adding the
- * lines is not, and is the last step: a refused or unanswered step answers as
- * the permalink does (410 or 503) with no lines added, and opening the link
- * again cannot add them twice. A refusal of the lines can leave the code set
- * (replacing the cart's codes, as `/discount/:code` does).
+ * is opened again. Setting the code is the same change every time, so a
+ * refused or unanswered code answers as the permalink does (410 or 503) and
+ * the link can be opened again. Adding the lines is not, and comes last:
+ *
+ * - Refused by Shopify: 410, no lines added. The code may be left set
+ *   (replacing the cart's codes, as `/discount/:code` does).
+ * - No answer: Shopify may have added them and only the reply was lost, so
+ *   the outcome is unknown. Opening the link again could add them twice, so
+ *   the buyer is sent to the cart, which shows what it holds, rather than
+ *   told to try again.
  */
 async function addPermalinkToCurrentCart(
   context: UrlCartContext,
@@ -1098,21 +1103,40 @@ async function addPermalinkToCurrentCart(
 ): Promise<Response> {
   const expired = "Link may be expired. Try checking the URL.";
   const headers = new Headers({ Location: cartPath });
-  const steps: Record<string, unknown>[] = [];
-  if (discount) {
-    steps.push({ discountCodes: [discount] });
-  }
-  steps.push({ lines });
-  for (const body of steps) {
-    const changed = await postCartLinkStep(context, body);
-    if (changed.result.type !== "json" || changed.userErrors.length) {
-      const failure = changed.result as { status?: number };
-      throw cartLinkFailure(failure.status, expired);
-    }
+  const keep = (changed: { headers: Headers }) => {
     for (const cookie of changed.headers.getSetCookie()) {
       headers.append("Set-Cookie", cookie);
     }
+  };
+  const refusedBy = (changed: Awaited<ReturnType<typeof postThemeCart>>) =>
+    changed.result.type !== "json" || changed.userErrors.length > 0;
+
+  if (discount) {
+    const coded = await postCartLinkStep(context, {
+      discountCodes: [discount],
+    });
+    if (refusedBy(coded)) {
+      const failure = coded.result as { status?: number };
+      throw cartLinkFailure(failure.status, expired);
+    }
+    keep(coded);
   }
+
+  let added: Awaited<ReturnType<typeof postThemeCart>>;
+  try {
+    added = await postThemeCart(context, { lines });
+  } catch (error) {
+    console.error(
+      "[cart] a permalink's lines got no answer; sending the buyer to the cart:",
+      error,
+    );
+    return new Response(null, { status: 302, headers });
+  }
+  if (refusedBy(added)) {
+    const failure = added.result as { status?: number };
+    throw cartLinkFailure(failure.status, expired);
+  }
+  keep(added);
   return new Response(null, { status: 302, headers });
 }
 
