@@ -1,6 +1,7 @@
+import { gql } from "@shopify/hydrogen/customer-account";
 import type { CustomerUpdateInput } from "@shopify/hydrogen/customer-account-api-types";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
-import type { CustomerUpdateMutation } from "customer-account-api.generated";
+import type { CustomerAccountResultOf } from "~/utils/customer-account";
 import {
   type ActionFunctionArgs,
   data,
@@ -13,7 +14,8 @@ import {
 } from "react-router";
 
 // https://shopify.dev/docs/api/customer/latest/mutations/customerUpdate
-export const CUSTOMER_UPDATE_MUTATION = `#graphql
+export const CUSTOMER_UPDATE_MUTATION = gql(
+  `
   mutation customerUpdate(
     $customer: CustomerUpdateInput!
   ){
@@ -35,7 +37,8 @@ export const CUSTOMER_UPDATE_MUTATION = `#graphql
       }
     }
   }
-` as const;
+`,
+);
 
 export type ActionResponse = {
   error: string | null;
@@ -74,7 +77,7 @@ export async function action({ request, context }: ActionFunctionArgs) {
     }
 
     // update customer and possibly password
-    const { data: updateData, errors } = await customerAccount.mutate(
+    const { data: updateData, errors } = await customerAccount.graphql(
       CUSTOMER_UPDATE_MUTATION,
       {
         variables: {
@@ -160,3 +163,7 @@ export default function AccountProfile() {
     </div>
   );
 }
+
+export type CustomerUpdateMutation = CustomerAccountResultOf<
+  typeof CUSTOMER_UPDATE_MUTATION
+>;

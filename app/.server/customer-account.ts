@@ -12,6 +12,7 @@ import {
   createCustomerAccountClient,
   createCustomerAccountServerHandlers,
   createCustomerSession,
+  CustomerAccountApiError,
 } from "@shopify/hydrogen/customer-account";
 import { redirectDocument } from "react-router";
 import type { AppSession } from "~/.server/session";
@@ -129,6 +130,37 @@ function getCustomer(env: Env) {
  */
 export function getCustomerAccountHandlers(env: Env) {
   return getCustomer(env)?.handlers;
+}
+
+/**
+ * What a failed Customer Account API call throws.
+ *
+ * A 401 means Shopify no longer accepts the access token (revoked, or the
+ * customer signed out elsewhere). Classic Hydrogen cleared the session and
+ * sent the shopper to sign in again; the 2026.10 client only throws, which
+ * would answer the page with a 500. Here the tokens and the company location
+ * go (as on sign-out) and the answer is the login redirect. Anything else is
+ * thrown as it came.
+ */
+export async function signInAgainIfTokenRejected(
+  error: unknown,
+  {
+    session,
+    clearTokens,
+    loginRedirect,
+  }: {
+    session: Pick<AppSession, "removeSessionItem">;
+    /** `customerSession.logout`; its Shopify logout URL is not used. */
+    clearTokens?: () => Promise<unknown>;
+    loginRedirect: () => Response;
+  },
+): Promise<unknown> {
+  if (!(error instanceof CustomerAccountApiError && error.status === 401)) {
+    return error;
+  }
+  session.removeSessionItem(COMPANY_LOCATION_KEY);
+  await clearTokens?.();
+  return loginRedirect();
 }
 
 /**
@@ -265,7 +297,17 @@ export function createCustomerAccount({
       const rest = [
         { ...options, accessToken },
       ] as CustomerAccountGqlRestParam<Doc>;
-      return client.graphql(doc, ...rest);
+      try {
+        return await client.graphql(doc, ...rest);
+      } catch (error) {
+        throw await signInAgainIfTokenRejected(error, {
+          session,
+          clearTokens: customerSession
+            ? () => customerSession.logout(session, requestContext)
+            : undefined,
+          loginRedirect,
+        });
+      }
     },
     /**
      * Signs the shopper out without a form post and returns them to their

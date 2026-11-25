@@ -61,7 +61,7 @@ export async function loadB2BCustomerData(args: LoaderFunctionArgs) {
       };
     }
     try {
-      const result = await customerAccount.query(CUSTOMER_LOCATIONS_QUERY);
+      const result = await customerAccount.graphql(CUSTOMER_LOCATIONS_QUERY);
       companyLocationId =
         result.data?.customer?.companyContacts?.edges?.[0]?.node?.company
           ?.locations?.edges?.[0]?.node?.id || null;
@@ -107,7 +107,7 @@ async function loadB2BridgePricing(
       return { status: "none" };
     }
     try {
-      const result = await customerAccount.query(CUSTOMER_LOCATIONS_QUERY);
+      const result = await customerAccount.graphql(CUSTOMER_LOCATIONS_QUERY);
       customerId = customerIdFromGid(result.data?.customer?.id);
     } catch (err) {
       console.warn(

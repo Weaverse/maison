@@ -1,7 +1,7 @@
 import { ArrowLeft, CircleNotchIcon, TagIcon, X } from "@phosphor-icons/react";
 import { ShopifyImage } from "~/components/shopify-image";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
-import type { SubscriptionsContractsQueryQuery } from "customer-account-api.generated";
+import type { SubscriptionsContractsQueryQuery } from "~/graphql/customer-account/CustomerSubscriptionsQuery.account";
 import {
   type ActionFunctionArgs,
   data,
@@ -30,7 +30,7 @@ interface LoaderData {
 }
 
 export async function loader({ context }: LoaderFunctionArgs) {
-  const { data: result } = await context.customerAccount.query(
+  const { data: result } = await context.customerAccount.graphql(
     SUBSCRIPTIONS_CONTRACTS_QUERY,
   );
 
@@ -49,7 +49,7 @@ export async function action({ request, context }: ActionFunctionArgs) {
     return data({ error: "Missing subscription ID" }, { status: 400 });
   }
 
-  const { data: result, errors } = await context.customerAccount.mutate(
+  const { data: result, errors } = await context.customerAccount.graphql(
     SUBSCRIPTION_CANCEL_MUTATION,
     {
       variables: { subscriptionContractId },

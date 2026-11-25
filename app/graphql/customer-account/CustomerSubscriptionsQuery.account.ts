@@ -1,6 +1,9 @@
+import { gql } from "@shopify/hydrogen/customer-account";
+import type { CustomerAccountResultOf } from "~/utils/customer-account";
 // NOTE: https://shopify.dev/docs/api/customer/latest/queries/customer
 
-const SUBSCRIPTION_CONTRACT_FRAGMENT = `#graphql
+const SUBSCRIPTION_CONTRACT_FRAGMENT = gql(
+  `
   fragment SubscriptionContract on SubscriptionContract {
     id
     status
@@ -38,9 +41,11 @@ const SUBSCRIPTION_CONTRACT_FRAGMENT = `#graphql
       }
     }
   }
-` as const;
+`,
+);
 
-export const SUBSCRIPTIONS_CONTRACTS_QUERY = `#graphql
+export const SUBSCRIPTIONS_CONTRACTS_QUERY = gql(
+  `
   query SubscriptionsContractsQuery {
     customer {
       subscriptionContracts(first: 100) {
@@ -62,5 +67,11 @@ export const SUBSCRIPTIONS_CONTRACTS_QUERY = `#graphql
       }
     }
   }
-  ${SUBSCRIPTION_CONTRACT_FRAGMENT}
-` as const;
+
+`,
+  [SUBSCRIPTION_CONTRACT_FRAGMENT],
+);
+
+export type SubscriptionsContractsQueryQuery = CustomerAccountResultOf<
+  typeof SUBSCRIPTIONS_CONTRACTS_QUERY
+>;

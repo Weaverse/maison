@@ -84,7 +84,7 @@ async function resolveBuyerId(context: Context): Promise<BuyerLookup> {
   }
 
   try {
-    const result = await context.customerAccount.query(
+    const result = await context.customerAccount.graphql(
       CUSTOMER_LOCATIONS_QUERY,
     );
     const customerId = customerIdFromGid(result.data?.customer?.id);

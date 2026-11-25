@@ -1,3 +1,4 @@
+import type { CustomerAccountDocument } from "@shopify/hydrogen/customer-account";
 import type { I18nLocale } from "~/types/locale";
 import { prefixPathWithLocale } from "~/utils/locale";
 
@@ -53,3 +54,9 @@ export function customerAccountLogoutPath(
   });
   return `${CUSTOMER_ACCOUNT_LOGOUT_PATH}?${query.toString()}`;
 }
+
+/** What a Customer Account API document built with `gql()` returns. */
+export type CustomerAccountResultOf<Doc> =
+  Doc extends CustomerAccountDocument<infer Result, infer _Vars, infer _Source>
+    ? Result
+    : never;

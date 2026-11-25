@@ -138,14 +138,14 @@ export function AccountEditAddressForm() {
         />
         <input
           className="w-full appearance-none border border-line p-3 focus:outline-hidden"
-          id="territoryCode"
-          name="territoryCode"
+          id="countryCode"
+          name="countryCode"
           type="text"
           autoComplete="country"
           placeholder={t("account.countryCode")}
           required
           aria-label={t("account.countryCode")}
-          defaultValue={address?.territoryCode ?? ""}
+          defaultValue={address?.countryCode ?? ""}
         />
         <input
           className="w-full appearance-none border border-line p-3 focus:outline-hidden"

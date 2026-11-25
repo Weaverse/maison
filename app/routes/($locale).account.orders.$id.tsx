@@ -1,6 +1,7 @@
+import { gql } from "@shopify/hydrogen/customer-account";
 import { flattenConnection } from "@shopify/hydrogen";
 import type { FulfillmentStatus } from "@shopify/hydrogen/customer-account-api-types";
-import type { OrderFragment, OrderQuery } from "customer-account-api.generated";
+import type { CustomerAccountResultOf } from "~/utils/customer-account";
 import type { MetaFunction } from "react-router";
 import { type LoaderFunctionArgs, redirect } from "react-router";
 import { OrderDetails } from "~/components/customer/order-details";
@@ -22,7 +23,7 @@ export async function loader({ request, context, params }: LoaderFunctionArgs) {
       ? `gid://shopify/Order/${params.id}?key=${orderToken}`
       : `gid://shopify/Order/${params.id}`;
 
-    const { data, errors } = await context.customerAccount.query<OrderQuery>(
+    const { data, errors } = await context.customerAccount.graphql(
       CUSTOMER_ORDER_QUERY,
       { variables: { orderId } },
     );
@@ -63,7 +64,8 @@ export async function loader({ request, context, params }: LoaderFunctionArgs) {
 export default OrderDetails;
 
 // NOTE: https://shopify.dev/docs/api/customer/latest/queries/order
-const CUSTOMER_ORDER_QUERY = `#graphql
+const CUSTOMER_ORDER_QUERY = gql(
+  `
   fragment OrderMoney on MoneyV2 {
     amount
     currencyCode
@@ -163,4 +165,8 @@ const CUSTOMER_ORDER_QUERY = `#graphql
       }
     }
   }
-` as const;
+`,
+);
+
+type OrderQuery = CustomerAccountResultOf<typeof CUSTOMER_ORDER_QUERY>;
+type OrderFragment = NonNullable<OrderQuery["order"]>;

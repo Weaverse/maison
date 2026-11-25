@@ -27,7 +27,7 @@ export async function loader({ context }: Route.LoaderArgs) {
   // Check if logged in customer is a b2b customer
   if (buyer) {
     try {
-      const customer = await customerAccount.query(CUSTOMER_LOCATIONS_QUERY);
+      const customer = await customerAccount.graphql(CUSTOMER_LOCATIONS_QUERY);
       company =
         customer?.data?.customer?.companyContacts?.edges?.[0]?.node?.company ||
         null;
@@ -43,9 +43,8 @@ export async function loader({ context }: Route.LoaderArgs) {
   if (!companyLocationId && company?.locations?.edges?.length === 1) {
     companyLocationId = company.locations.edges[0].node.id;
 
-    customerAccount.setBuyer({
-      companyLocationId,
-    });
+    // Stored for this customer only (`setCompanyLocationId`).
+    customerAccount.setCompanyLocationId(companyLocationId);
   }
 
   const modalOpen = Boolean(company) && !companyLocationId;

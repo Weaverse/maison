@@ -11,6 +11,7 @@ import { PRODUCT_CARD_FRAGMENT } from "~/graphql/fragments";
 import { maybeFilterOutCombinedListingsQuery } from "~/utils/combined-listings";
 
 import { CACHE_DEFAULT } from "~/utils/cache";
+import type { CustomerAccount } from "~/.server/customer-account";
 import { hasField, unwrapStorefront } from "~/utils/storefront";
 interface FeaturedProductsData {
   selectionMethod: "auto" | "collection" | "manual";
@@ -92,7 +93,12 @@ export const loader = async (
   const { data, weaverse } = args;
   const { selectionMethod = "manual", collection, products } = data;
 
-  const buyer = await weaverse.customerAccount?.getBuyer();
+  // The theme's own client, handed to `WeaverseClient` in `.server/context`;
+  // Weaverse types it as `unknown`.
+  const customerAccount = weaverse.customerAccount as
+    | CustomerAccount
+    | undefined;
+  const buyer = await customerAccount?.getBuyer();
   const buyerVariables = buyer ? { buyer } : {};
 
   if (selectionMethod === "collection" && collection?.handle) {

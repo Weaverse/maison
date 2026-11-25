@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { CustomerAccountApiError } from "@shopify/hydrogen/customer-account";
 import {
   COMPANY_LOCATION_KEY,
+  signInAgainIfTokenRejected,
   themeLogoutHandler,
 } from "../app/.server/customer-account.ts";
 import { companyLocationFor } from "../app/utils/cart-owner.account.ts";
@@ -82,4 +84,53 @@ test("a company location only ever prices the customer who chose it", () => {
     undefined,
   );
   assert.equal(companyLocationFor(undefined, "buyer-A"), undefined);
+});
+
+test("a token Shopify rejects signs the shopper in again, forgetting the location", async () => {
+  const session = sessionManager({ [COMPANY_LOCATION_KEY]: LOCATION_A });
+  let cleared = 0;
+  const login = new Response(null, {
+    status: 302,
+    headers: { Location: "/account/login" },
+  });
+  const thrown = await signInAgainIfTokenRejected(
+    new CustomerAccountApiError("Customer Account API responded with 401", {
+      status: 401,
+    }),
+    {
+      session,
+      clearTokens: async () => {
+        cleared += 1;
+      },
+      loginRedirect: () => login,
+    },
+  );
+  assert.equal(thrown, login);
+  assert.equal(cleared, 1);
+  assert.equal(session.items.has(COMPANY_LOCATION_KEY), false);
+});
+
+test("any other Customer Account failure is thrown as it came", async () => {
+  for (const error of [
+    new CustomerAccountApiError("Customer Account API responded with 503", {
+      status: 503,
+    }),
+    new CustomerAccountApiError("Customer Account API responded with 403", {
+      status: 403,
+    }),
+    new Error("timeout"),
+  ]) {
+    const session = sessionManager({ [COMPANY_LOCATION_KEY]: LOCATION_A });
+    let cleared = 0;
+    const thrown = await signInAgainIfTokenRejected(error, {
+      session,
+      clearTokens: async () => {
+        cleared += 1;
+      },
+      loginRedirect: () => new Response(null, { status: 302 }),
+    });
+    assert.equal(thrown, error);
+    assert.equal(cleared, 0);
+    assert.equal(session.items.has(COMPANY_LOCATION_KEY), true);
+  }
 });

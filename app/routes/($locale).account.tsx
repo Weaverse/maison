@@ -1,15 +1,12 @@
+import { gql } from "@shopify/hydrogen/customer-account";
 import { SignOutIcon } from "@phosphor-icons/react";
 import { flattenConnection } from "@shopify/hydrogen";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
-import type {
-  CustomerDetailsFragment,
-  CustomerDetailsQuery,
-} from "customer-account-api.generated";
+import type { CustomerAccountResultOf } from "~/utils/customer-account";
 import { Suspense } from "react";
 import {
   Await,
   data,
-  Form,
   type LoaderFunctionArgs,
   Outlet,
   useLoaderData,
@@ -40,10 +37,9 @@ export async function loader({ context }: LoaderFunctionArgs) {
   // /account/login for guests — matches the pattern in account.$.tsx and Pilot.
   await context.customerAccount.handleAuthStatus();
 
-  const { data: d, errors } =
-    await context.customerAccount.query<CustomerDetailsQuery>(
-      CUSTOMER_DETAILS_QUERY,
-    );
+  const { data: d, errors } = await context.customerAccount.graphql(
+    CUSTOMER_DETAILS_QUERY,
+  );
 
   /**
    * If the customer failed to load, we assume their access token is invalid.
@@ -111,7 +107,10 @@ function Account({ customer, featuredData }: AccountType) {
     >
       <div className="space-y-4">
         <h1 className="h4 font-medium">{heading}</h1>
-        <Form method="post" action={usePrefixPathWithLocale("/account/logout")}>
+        {/* A plain form, not the router's `<Form>`: Hydrogen's sign-out
+            handler answers the post with a redirect to Shopify, which a
+            client-side submission (`/account/logout.data`) never reaches. */}
+        <form method="post" action={usePrefixPathWithLocale("/account/logout")}>
           <button
             type="submit"
             className="group flex items-center gap-2 text-body-subtle"
@@ -121,7 +120,7 @@ function Account({ customer, featuredData }: AccountType) {
               {t("account.signOut")}
             </span>
           </button>
-        </Form>
+        </form>
       </div>
       {orders ? <AccountOrderHistory orders={orders} /> : null}
       <AccountSubscriptions />
@@ -155,7 +154,8 @@ function Account({ customer, featuredData }: AccountType) {
 }
 
 // NOTE: https://shopify.dev/docs/api/customer/latest/queries/customer
-export const CUSTOMER_DETAILS_QUERY = `#graphql
+export const CUSTOMER_DETAILS_QUERY = gql(
+  `
   query CustomerDetails {
     customer {
       ...CustomerDetails
@@ -198,7 +198,7 @@ export const CUSTOMER_DETAILS_QUERY = `#graphql
     company
     address1
     address2
-    territoryCode
+    countryCode
     zoneCode
     city
     zip
@@ -232,4 +232,18 @@ export const CUSTOMER_DETAILS_QUERY = `#graphql
       }
     }
   }
-` as const;
+`,
+);
+
+// Result types of the document above, as `gql()` infers them.
+export type CustomerDetailsQuery = CustomerAccountResultOf<
+  typeof CUSTOMER_DETAILS_QUERY
+>;
+export type CustomerDetailsFragment = NonNullable<
+  CustomerDetailsQuery["customer"]
+>;
+export type AddressPartialFragment = NonNullable<
+  CustomerDetailsFragment["defaultAddress"]
+>;
+export type OrderCardFragment =
+  CustomerDetailsFragment["orders"]["edges"][number]["node"];

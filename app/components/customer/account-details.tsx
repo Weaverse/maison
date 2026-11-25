@@ -1,5 +1,5 @@
 import { useTranslation } from "@weaverse/hydrogen/react-router";
-import type { CustomerDetailsFragment } from "customer-account-api.generated";
+import type { CustomerDetailsFragment } from "~/routes/($locale).account";
 import { Link } from "~/components/link";
 
 export function AccountDetails({
