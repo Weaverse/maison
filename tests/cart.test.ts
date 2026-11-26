@@ -106,10 +106,11 @@ test.describe("Cart forms", () => {
 
     // Kept on the cart: Shopify returns it after a reload.
     await page.reload({ waitUntil: "networkidle" });
-    const cart = await page.evaluate(async () =>
-      (
-        await fetch("/api/cart", { headers: { Accept: "application/json" } })
-      ).json(),
+    const cart = await page.evaluate(
+      async (): Promise<{ cart?: { note?: string | null } | null }> =>
+        (
+          await fetch("/api/cart", { headers: { Accept: "application/json" } })
+        ).json(),
     );
     expect(cart.cart?.note).toBe("E2E note");
   });
