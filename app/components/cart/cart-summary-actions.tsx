@@ -80,6 +80,9 @@ export function NoteDialog({
           />
           {saved && <Banner variant="success">{t("cart.noteSaved")}</Banner>}
           <Button
+            // The register gives no `type`, assuming a plain <button>, which
+            // submits; the theme's Button defaults to `type="button"`.
+            type="submit"
             {...register("note-update")}
             loading={pending}
             disabled={pending}
@@ -193,6 +196,9 @@ export function DiscountDialog({
             <Banner variant="error">{t("cart.invalidDiscount")}</Banner>
           )}
           <Button
+            // The register gives no `type`, assuming a plain <button>, which
+            // submits; the theme's Button defaults to `type="button"`.
+            type="submit"
             {...register("discount-apply")}
             className="w-full border-0 py-[18px] leading-tight! [--spinner-duration:400ms]"
             loading={pending}

@@ -74,6 +74,38 @@ test.describe("Guest cart", () => {
   });
 });
 
+test.describe("Cart forms", () => {
+  // The theme's Button defaults to `type="button"`; a cart form control built
+  // on it must still submit (it did not, for these, until it said so).
+  test("an invalid discount code is sent and reported", async ({ page }) => {
+    await addFromVariantList(page);
+    await page.goto("/cart", { waitUntil: "networkidle" });
+    await dismissPopups(page);
+    await page.locator('main input[name="discountCode"]').fill("NOTACODE123");
+    const changed = cartChange(page);
+    await page.locator('main button[value="discount-apply"]').click();
+    const response = await changed;
+    expect(response.status()).toBe(200);
+    expect(response.request().postData() ?? "").toContain("NOTACODE123");
+    await expect(page.getByText("Invalid discount code.")).toBeVisible();
+  });
+
+  test("an order note is saved", async ({ page }) => {
+    await addFromVariantList(page);
+    await page.goto("/cart", { waitUntil: "networkidle" });
+    await dismissPopups(page);
+    await page.getByRole("button", { name: "Add a note" }).click();
+    await page.locator("textarea").fill("E2E note");
+    const changed = cartChange(page);
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Add note" })
+      .click();
+    expect((await changed).status()).toBe(200);
+    await expect(page.getByText("Cart note saved successfully")).toBeVisible();
+  });
+});
+
 test.describe("Standard Actions timing", () => {
   // Hydration waits up to 3 s for the script (`entry.client.tsx`); a slower
   // one is caught by remounting the cart store once (`useCartStoreKey`).

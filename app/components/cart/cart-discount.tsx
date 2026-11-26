@@ -104,6 +104,9 @@ export function CartDiscount({
             className="min-w-0 grow rounded-(--btn-border-radius) border border-(--color-line) px-3 text-base leading-none placeholder:text-body-subtle focus:outline-none"
           />
           <Button
+            // The register gives no `type`, assuming a plain <button>, which
+            // submits; the theme's Button defaults to `type="button"`.
+            type="submit"
             {...register("discount-apply")}
             variant="outline"
             className="shrink-0 [--spinner-duration:400ms]"
