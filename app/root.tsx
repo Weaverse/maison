@@ -142,7 +142,11 @@ function RootLayout({ children }: { children: React.ReactNode }) {
             routes={routeTemplates}
             navigate={navigate}
             webMcp={false}
-            nonce={nonce}
+            // The request's nonce on the server. In the browser `useNonce` has
+            // none (`NonceProvider` renders on the server only); any string
+            // keeps Hydrogen's `suppressHydrationWarning` on these tags, which
+            // `undefined` would drop, and the browser hides the attribute.
+            nonce={nonce ?? ""}
           />
         ) : null}
         <link rel="stylesheet" href={styles} />
