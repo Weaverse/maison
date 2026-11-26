@@ -103,6 +103,15 @@ test.describe("Cart forms", () => {
       .click();
     expect((await changed).status()).toBe(200);
     await expect(page.getByText("Cart note saved successfully")).toBeVisible();
+
+    // Kept on the cart: Shopify returns it after a reload.
+    await page.reload({ waitUntil: "networkidle" });
+    const cart = await page.evaluate(async () =>
+      (
+        await fetch("/api/cart", { headers: { Accept: "application/json" } })
+      ).json(),
+    );
+    expect(cart.cart?.note).toBe("E2E note");
   });
 });
 
