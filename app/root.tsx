@@ -45,7 +45,7 @@ import { loadCriticalData, loadDeferredData } from "./utils/root.server";
 import { GlobalStyle } from "./weaverse/style";
 import { type SeoConfig, getSeoMeta } from "~/utils/seo-meta";
 import { useNonce } from "~/utils/nonce";
-import { CartProvider } from "~/components/cart/cart-store";
+import { CartProvider, useCartStoreKey } from "~/components/cart/cart-store";
 import { routeTemplates } from "~/utils/route-templates";
 
 export type RootLoader = typeof loader;
@@ -108,6 +108,8 @@ function RootLayout({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
   const nonce = useNonce();
   const navigate = useNavigate();
+  // Remounts the cart store once if Standard Actions loaded too late for it.
+  const cartStoreKey = useCartStoreKey();
   const data = useRouteLoaderData<RootLoader>("root");
   const locale = data?.selectedLocale ?? DEFAULT_LOCALE;
   const { topbarHeight, topbarText } = useThemeSettings();
@@ -162,7 +164,7 @@ function RootLayout({ children }: { children: React.ReactNode }) {
             <PageView />
             {/* Seeded with the cart the root loader read, so the cart and its
                 count render on the server and do not flicker in. */}
-            <CartProvider initialData={data.cart}>
+            <CartProvider key={cartStoreKey} initialData={data.cart}>
               {/* Cart events from the store, as classic `<Analytics.Provider
                   cart>` derived them. */}
               <CartAnalytics />

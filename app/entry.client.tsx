@@ -18,7 +18,8 @@ const STANDARD_ACTIONS_WAIT_MS = 3000;
  * existed but stayed Shopify's default, and every change sent through it
  * (the variant list, the quantity steppers) failed with "The cart is not
  * ready yet". Hydrating after the script's `load` event, it was configured
- * on every load measured.
+ * on every load measured. A script slower than the wait is caught by
+ * `useCartStoreKey`, which remounts the cart store once it has loaded.
  */
 function whenStandardActionsLoaded(): Promise<void> {
   const script = document.getElementById("shopify-standard-actions");

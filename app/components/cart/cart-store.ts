@@ -1,5 +1,5 @@
 import { createCartComponents } from "@shopify/hydrogen/react";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { cartHandlers } from "~/.server/cart";
 
 /**
@@ -144,4 +144,62 @@ export async function setCartLineQuantity(lineId: string, quantity: number) {
     throw new Error("The cart is not ready yet");
   }
   return updateCart({ lines: [{ id: lineId, quantity }] });
+}
+
+/**
+ * A `key` for `CartProvider` that changes once, when Shopify's Standard
+ * Actions script finished loading after the cart store connected and left
+ * `updateCart` unconfigured.
+ *
+ * The store configures `updateCart` with the theme's cart endpoint once, when
+ * it connects, and never again. `entry.client.tsx` holds hydration until the
+ * script has loaded, but only for a few seconds; a slower script would leave
+ * the variant list and the quantity steppers failing for the whole visit.
+ * Remounting the provider connects a new store, which configures it. Only
+ * then, and only once: nothing has gone through the store yet (a form change
+ * would have configured `updateCart` itself), so the root loader's cart it
+ * starts from is still current. The cost is one remount of the page below
+ * the provider.
+ */
+export function useCartStoreKey(): number {
+  const [key, setKey] = useState(0);
+  useEffect(() => {
+    const script = document.getElementById("shopify-standard-actions");
+    if (!script) {
+      return;
+    }
+    let cancelled = false;
+    // Runs after the store's own attempt: the store waits for
+    // DOMContentLoaded while the document is loading, then configures in a
+    // promise; this waits for the same event, then a microtask.
+    const check = () => {
+      const settle = () =>
+        queueMicrotask(() => {
+          if (
+            !cancelled &&
+            window.Shopify?.actions?.updateCart?.isDefault?.()
+          ) {
+            setKey(1);
+          }
+        });
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", settle, { once: true });
+      } else {
+        settle();
+      }
+    };
+    if (window.Shopify?.actions?.updateCart) {
+      // Loaded already, possibly after the store connected.
+      check();
+      return () => {
+        cancelled = true;
+      };
+    }
+    script.addEventListener("load", check, { once: true });
+    return () => {
+      cancelled = true;
+      script.removeEventListener("load", check);
+    };
+  }, []);
+  return key;
 }

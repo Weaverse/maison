@@ -73,3 +73,48 @@ test.describe("Guest cart", () => {
     expect(response.headers().location).toMatch(/\/cart\/c\/|\/checkouts\//);
   });
 });
+
+test.describe("Standard Actions timing", () => {
+  // Hydration waits up to 3 s for the script (`entry.client.tsx`); a slower
+  // one is caught by remounting the cart store once (`useCartStoreKey`).
+  test("a script slower than the hydration wait still wires the cart", async ({
+    page,
+    context,
+  }) => {
+    await context.route("**/storefront/standard-actions.js", async (route) => {
+      const response = await route.fetch();
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      await route.fulfill({ response });
+    });
+    await addFromVariantList(page);
+  });
+
+  test("a script on time does not remount the page", async ({ page }) => {
+    // Hydration reuses the server's DOM; a remount of the cart store's
+    // subtree replaces it, header included.
+    await page.addInitScript(() => {
+      const flags = window as { __headerRemoved?: boolean };
+      new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.removedNodes) {
+            if (
+              node instanceof Element &&
+              (node.tagName === "HEADER" || node.querySelector("header"))
+            ) {
+              flags.__headerRemoved = true;
+            }
+          }
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await page.goto(PRODUCT_PATH, { waitUntil: "networkidle" });
+    await waitForCartStore(page);
+    await page.waitForTimeout(2000);
+    expect(
+      await page.evaluate(
+        () =>
+          (window as { __headerRemoved?: boolean }).__headerRemoved ?? false,
+      ),
+    ).toBe(false);
+  });
+});
