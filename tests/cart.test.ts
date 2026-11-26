@@ -89,6 +89,45 @@ test.describe("Standard Actions timing", () => {
     await addFromVariantList(page);
   });
 
+  test("the remounted store loads the cart rather than the loader's", async ({
+    page,
+    context,
+  }) => {
+    await context.route("**/storefront/standard-actions.js", async (route) => {
+      const response = await route.fetch();
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      await route.fulfill({ response });
+    });
+    // Not `load`: it waits for the delayed script, by when the remount has
+    // happened. The change must come before it.
+    await page.goto(PRODUCT_PATH, { waitUntil: "commit" });
+    await page.waitForSelector("main");
+    // Changed outside Standard Actions before the script arrives, as a gift
+    // card is: the page's loader data has no cart.
+    // The first variant in the page's loader data.
+    const variantId = await page.evaluate(
+      () =>
+        document.documentElement.innerHTML.match(
+          /ProductVariant\\?\/(\d+)/,
+        )?.[1],
+    );
+    expect(variantId, "a variant id in the page").toBeTruthy();
+    const added = await page.request.post("/api/cart", {
+      data: {
+        lines: [
+          {
+            merchandiseId: `gid://shopify/ProductVariant/${variantId}`,
+            quantity: 1,
+          },
+        ],
+      },
+    });
+    expect(added.status()).toBe(200);
+    expect((await added.json()).cart?.totalQuantity).toBe(1);
+    await waitForCartStore(page);
+    await expect(page.locator(".cart-count").first()).toHaveText("1");
+  });
+
   test("a script on time does not remount the page", async ({ page }) => {
     // Hydration reuses the server's DOM; a remount of the cart store's
     // subtree replaces it, header included.

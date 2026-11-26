@@ -164,7 +164,13 @@ function RootLayout({ children }: { children: React.ReactNode }) {
             <PageView />
             {/* Seeded with the cart the root loader read, so the cart and its
                 count render on the server and do not flicker in. */}
-            <CartProvider key={cartStoreKey} initialData={data.cart}>
+            {/* A remounted store (`useCartStoreKey`) loads the cart from
+                `/api/cart` instead: a change made outside Standard Actions
+                (a gift card) may have left the loader's cart behind. */}
+            <CartProvider
+              key={cartStoreKey}
+              initialData={cartStoreKey === 0 ? data.cart : undefined}
+            >
               {/* Cart events from the store, as classic `<Analytics.Provider
                   cart>` derived them. */}
               <CartAnalytics />

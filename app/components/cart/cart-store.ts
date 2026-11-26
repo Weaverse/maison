@@ -156,10 +156,11 @@ export async function setCartLineQuantity(lineId: string, quantity: number) {
  * script has loaded, but only for a few seconds; a slower script would leave
  * the variant list and the quantity steppers failing for the whole visit.
  * Remounting the provider connects a new store, which configures it. Only
- * then, and only once: nothing has gone through the store yet (a form change
- * would have configured `updateCart` itself), so the root loader's cart it
- * starts from is still current. The cost is one remount of the page below
- * the provider.
+ * then, and only once. The new store is given no initial data and loads the
+ * cart from `/api/cart`: changes made outside Standard Actions (a gift card,
+ * through `postCartEndpoint`) do not configure `updateCart`, so the root
+ * loader's cart may be behind by then. The cost is one remount of the page
+ * below the provider, and a moment without the cart while it loads.
  */
 export function useCartStoreKey(): number {
   const [key, setKey] = useState(0);
