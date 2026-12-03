@@ -14,6 +14,7 @@ Maison now runs on Hydrogen 2026.10 and @weaverse/hydrogen 6 ([#8](https://githu
 - When B2Bridge cannot be reached, the product page says the wholesale price is unavailable instead of showing Shopify's price.
 - A cart link opened by a B2B buyer adds to their cart instead of replacing it, so an unpaid invoice can still be settled.
 - Signing out forgets the buyer's company location and lets go of their cart on that browser; a company location is kept per customer.
+- A B2B buyer is priced for their company location: B2Bridge gets the location and its market (from the location's country, not the page's locale), so the location's price list applies, and the cart and the B2Bridge invoice are in that market's currency (B2Bridge headless API v1.1). Order-limit amounts are shown in the shop's currency, as B2Bridge checks them.
 
 ### Shopping experience
 

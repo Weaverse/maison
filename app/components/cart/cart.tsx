@@ -210,10 +210,11 @@ function CartCheckoutActions({
   // own checkout URL would charge the retail price it computed.
   const payThroughB2Bridge = state?.status === "priced";
   const shownSubtotal = state?.status === "priced" ? state.subtotal : null;
+  const shownCurrency = state?.status === "priced" ? state.currency : null;
   const repriced =
     result?.status === "ok" &&
     shownSubtotal !== null &&
-    result.subtotal !== shownSubtotal;
+    (result.subtotal !== shownSubtotal || result.currency !== shownCurrency);
 
   useEffect(() => {
     // Straight through when the figure the buyer agreed to is the one that
@@ -911,7 +912,7 @@ function CartLinePrice({
     if (priceType === "compareAt" && unit <= b2bPrice.unitPrice) {
       return null;
     }
-    // B2Bridge sends the shop currency as a plain string; Shopify's generated
+    // B2Bridge sends the market currency as a plain string; Shopify's generated
     // union is the stricter spelling of the same thing.
     const currencyCode = b2bState.currency as CurrencyCode;
     const money = (amount: number) => ({

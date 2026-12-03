@@ -28,6 +28,7 @@ import type {
 } from "./types";
 
 import { CACHE_LONG } from "~/utils/cache";
+import { loadCompanyLocationMarket } from "~/utils/b2bridge/company-market.server";
 import { unwrapStorefront } from "~/utils/storefront";
 /**
  * Pricing the cart through B2Bridge.
@@ -59,17 +60,14 @@ type Context = LoaderFunctionArgs["context"];
  * integration exists to prevent.
  */
 type BuyerLookup =
-  | { kind: "buyer"; customerId: string }
+  | { kind: "buyer"; customerId: string; companyLocationId?: string }
   | { kind: "guest" }
   | { kind: "unknown" };
 
 async function resolveBuyerId(context: Context): Promise<BuyerLookup> {
-  const override = devCustomerIdOverride(context.env);
-  if (override) {
-    return { kind: "buyer", customerId: override };
-  }
-  // Asked for only when it is needed. The override answers without it, and a
-  // session check is a round trip like any other.
+  // A real signed-in buyer always takes precedence over the local dev
+  // override. Otherwise an operator testing customer B can send customer A's
+  // id to B2Bridge while keeping B's company location in the session.
   let loggedIn = false;
   try {
     loggedIn = await context.customerAccount.isLoggedIn();
@@ -77,20 +75,33 @@ async function resolveBuyerId(context: Context): Promise<BuyerLookup> {
     // Even the session check can fail, and a failure here says nothing about
     // whether there is a buyer behind it.
     console.warn("[B2Bridge] session check failed:", (error as Error)?.message);
-    return { kind: "unknown" };
+    const override = devCustomerIdOverride(context.env);
+    return override
+      ? { kind: "buyer", customerId: override }
+      : { kind: "unknown" };
   }
   if (!loggedIn) {
-    return { kind: "guest" };
+    const override = devCustomerIdOverride(context.env);
+    return override
+      ? { kind: "buyer", customerId: override }
+      : { kind: "guest" };
   }
 
   try {
-    const result = await context.customerAccount.graphql(
-      CUSTOMER_LOCATIONS_QUERY,
-    );
+    const [result, buyer] = await Promise.all([
+      context.customerAccount.graphql(CUSTOMER_LOCATIONS_QUERY),
+      context.customerAccount.getBuyer(),
+    ]);
     const customerId = customerIdFromGid(result.data?.customer?.id);
     // Signed in, asked, and still no id: an answer this storefront cannot act
     // on is not the same as there being nobody to act for.
-    return customerId ? { kind: "buyer", customerId } : { kind: "unknown" };
+    return customerId
+      ? {
+          kind: "buyer",
+          customerId,
+          companyLocationId: buyer?.companyLocationId,
+        }
+      : { kind: "unknown" };
   } catch (error) {
     console.warn(
       "[B2Bridge] customer lookup failed:",
@@ -111,8 +122,19 @@ async function resolveBuyerId(context: Context): Promise<BuyerLookup> {
  */
 async function loadMarket(
   context: Context,
+  companyLocationId?: string,
 ): Promise<{ id: string; countryCode: string } | null> {
   try {
+    if (companyLocationId) {
+      // Never price a selected company location using the page's locale. It
+      // may be in another country, and a failed location lookup is not proof
+      // that the page locale is the buyer's market.
+      return await loadCompanyLocationMarket(
+        context.customerAccount,
+        companyLocationId,
+      );
+    }
+
     const result = await context.storefront
       .graphql(MARKET_QUERY, {
         cache: CACHE_LONG,
@@ -152,14 +174,11 @@ async function prepare(
     return { kind: "stop", reason: "not-applicable" };
   }
 
-  // Three independent lookups. Run in series they were three round trips the
-  // buyer waited through before B2Bridge was even asked.
-  const [buyer, cart, market] = await Promise.all([
+  const [buyer, cart] = await Promise.all([
     resolveBuyerId(context),
     cartSnapshot === undefined
       ? context.cart.get()
       : Promise.resolve(cartSnapshot),
-    loadMarket(context),
   ]);
 
   // Fail closed on `unknown`: the cart must not offer Shopify checkout to a
@@ -170,7 +189,7 @@ async function prepare(
   if (buyer.kind === "guest") {
     return { kind: "stop", reason: "not-applicable" };
   }
-  const { customerId } = buyer;
+  const { customerId, companyLocationId } = buyer;
 
   // A line can carry more than a variant and a quantity — a selling plan, or
   // attributes holding an engraving or a personalisation — and B2Bridge's
@@ -204,6 +223,7 @@ async function prepare(
     return { kind: "stop", reason: "not-applicable" };
   }
 
+  const market = await loadMarket(context, companyLocationId);
   if (!market) {
     return { kind: "stop", reason: "unavailable" };
   }
@@ -225,6 +245,7 @@ async function prepare(
       customerId,
       lines,
       market,
+      ...(companyLocationId ? { companyLocationId } : {}),
     },
   };
 }
@@ -286,6 +307,7 @@ export async function loadCartPricing(
     pricedFor,
     pendingDraft,
     currency: data.currency,
+    shopCurrency: data.shopCurrency,
     subtotal: data.subtotal,
     canCheckout: data.canCheckout,
     errors: data.errors,

@@ -8,6 +8,7 @@ import invariant from "tiny-invariant";
 import { CUSTOMER_LOCATIONS_QUERY } from "~/graphql/customer-locations-query.account";
 import { PRODUCT_QUERY } from "~/graphql/queries";
 import { applyOverlays } from "~/utils/b2bridge/apply";
+import { loadCompanyLocationMarket } from "~/utils/b2bridge/company-market.server";
 import {
   customerIdFromGid,
   devCustomerIdOverride,
@@ -92,16 +93,16 @@ export async function loadB2BCustomerData(args: LoaderFunctionArgs) {
 async function loadB2BridgePricing(
   context: LoaderFunctionArgs["context"],
   isLoggedIn: boolean,
+  companyLocationId?: string,
 ): Promise<B2BridgeProductPricing> {
   const { env, weaverse, customerAccount, storefront } = context;
   if (!isB2BridgeConfigured(env)) {
     return { status: "none" };
   }
 
-  // The dev override stands in for a signed-in buyer so the rendered page can
-  // be checked without going through Customer Account OAuth. It is inert in
-  // production — see `devCustomerIdOverride`.
-  let customerId = devCustomerIdOverride(env);
+  // The dev override is only for a browser without a customer session. A real
+  // signed-in buyer must keep their own group and company location prices.
+  let customerId = isLoggedIn ? null : devCustomerIdOverride(env);
   if (!customerId) {
     if (!isLoggedIn) {
       return { status: "none" };
@@ -122,6 +123,26 @@ async function loadB2BridgePricing(
     }
   }
 
+  let country: string = storefront.locale.country;
+  if (companyLocationId) {
+    try {
+      const market = await loadCompanyLocationMarket(
+        customerAccount,
+        companyLocationId,
+      );
+      if (!market) {
+        return { status: "unavailable" };
+      }
+      country = market.countryCode;
+    } catch (error) {
+      console.warn(
+        "[B2Bridge] company market lookup failed:",
+        (error as Error)?.message,
+      );
+      return { status: "unavailable" };
+    }
+  }
+
   return resolveB2BridgeOverlays({
     env,
     fetchWithCache: weaverse.fetchWithCache,
@@ -131,7 +152,7 @@ async function loadB2BridgePricing(
     // headless storefront without an Admin API call. Only `customer_ids` is
     // usable here — worth confirming with B2Bridge that it is authoritative.
     customerTags: [],
-    country: storefront.locale.country,
+    country,
     currencyCode: storefront.locale.currency,
   });
 }
@@ -174,7 +195,7 @@ export async function loader(args: LoaderFunctionArgs) {
       })
       .then(unwrapStorefront),
     weaverse.loadPage({ type: "PRODUCT", handle }),
-    loadB2BridgePricing(context, isLoggedIn),
+    loadB2BridgePricing(context, isLoggedIn, buyer?.companyLocationId),
     // Add other queries here, so that they are loaded in parallel
   ]);
 

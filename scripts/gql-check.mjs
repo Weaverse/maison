@@ -20,6 +20,15 @@ export const ALLOWED_WARNINGS = [
       "market metafields: https://shopify.dev/docs/apps/build/markets/migrate-to-market-metafields). " +
       "Remove this entry when B2Bridge moves off `Localization.market`.",
   },
+  {
+    file: "app/graphql/company-location-market-query.account.ts",
+    message: "The field CompanyLocation.market is deprecated.",
+    reason:
+      "B2Bridge needs the selected company location's geographic market id " +
+      "to apply its price-list rules. The Customer Account API currently " +
+      "provides that id through CompanyLocation.market; remove this entry " +
+      "when a supported replacement is available.",
+  },
 ];
 
 const SUMMARY = /(\d+) problems? \((\d+) errors?, (\d+) warnings?\)/;

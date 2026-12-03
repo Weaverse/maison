@@ -682,7 +682,7 @@ export function useLimitMessages(): string[] {
       ? String(value)
       : new Intl.NumberFormat(
           `${locale.language.toLowerCase()}-${locale.country}`,
-          { style: "currency", currency: state.currency },
+          { style: "currency", currency: state.shopCurrency },
         ).format(value);
 
     if (below) {

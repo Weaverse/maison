@@ -217,6 +217,7 @@ export function classifyFailure(status: number, body: unknown): Failure {
     case "ORDER_LIMIT_VIOLATION":
       return { ...failure, action: "SHOW_ERRORS" };
     case "VARIANT_NOT_FOUND":
+    case "MARKET_PRICE_UNAVAILABLE":
       return { ...failure, action: "DROP_LINES" };
     case "INVALID_REQUEST":
       // Ours to fix: a duplicate variant, a bad id, a quantity out of range.
