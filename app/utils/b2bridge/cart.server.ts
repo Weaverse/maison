@@ -2,6 +2,7 @@ import type { LoaderFunctionArgs } from "react-router";
 import { CUSTOMER_LOCATIONS_QUERY } from "~/graphql/customer-locations-query.account";
 import { MARKET_QUERY } from "~/graphql/queries";
 import { withCartMutationLock, writeCartAttributes } from "./cart-state.server";
+import { companyLocationIds, effectiveCompanyLocationId } from "./buyer";
 import { customerIdFromGid, devCustomerIdOverride } from "./client.server";
 import { findOpenDraftForCart } from "./draft-order.server";
 import {
@@ -93,13 +94,20 @@ async function resolveBuyerId(context: Context): Promise<BuyerLookup> {
       context.customerAccount.getBuyer(),
     ]);
     const customerId = customerIdFromGid(result.data?.customer?.id);
+    // The location chosen in the selector while it is still theirs, else
+    // their first, as `/b2blocations` stores it: a buyer who has not chosen
+    // is still priced and invoiced for a location, not as a bare customer.
+    const companyLocationId = effectiveCompanyLocationId(
+      buyer?.companyLocationId,
+      companyLocationIds(result.data?.customer),
+    );
     // Signed in, asked, and still no id: an answer this storefront cannot act
     // on is not the same as there being nobody to act for.
     return customerId
       ? {
           kind: "buyer",
           customerId,
-          companyLocationId: buyer?.companyLocationId,
+          ...(companyLocationId ? { companyLocationId } : {}),
         }
       : { kind: "unknown" };
   } catch (error) {
@@ -120,7 +128,7 @@ async function resolveBuyerId(context: Context): Promise<BuyerLookup> {
  * rule scoped to Canada to a buyer in Vietnam. Silently wrong prices are the
  * one outcome this integration exists to prevent.
  */
-async function loadMarket(
+export async function loadMarket(
   context: Context,
   companyLocationId?: string,
 ): Promise<{ id: string; countryCode: string } | null> {
@@ -595,7 +603,7 @@ async function createCheckoutUnlocked(
   // for this exact cart is already open, the buyer is sent to pay that one
   // rather than given a second.
   const attempt = attemptFromCart(await context.cart.get());
-  if (attempt && attempt.mark === mark) {
+  if (attempt?.mark === mark) {
     const lookup = await findOpenDraftForCart(
       context,
       prepared.request.customerId,

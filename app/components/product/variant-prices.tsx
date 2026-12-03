@@ -2,7 +2,7 @@ import type { MoneyV2 } from "@shopify/hydrogen/storefront-api-types";
 import type { ProductVariantFragment } from "~/graphql/fragments";
 import { cn } from "~/utils/cn";
 import { isDiscounted } from "~/utils/product";
-import { Money, useMoney } from "~/components/money";
+import { Money } from "~/components/money";
 
 function CompareAtPrice({
   data,
@@ -11,12 +11,9 @@ function CompareAtPrice({
   data: MoneyV2;
   className?: string;
 }) {
-  const { currencyNarrowSymbol, withoutTrailingZerosAndCurrency } =
-    useMoney(data);
   return (
     <span className={cn("strike text-(--color-compare-price-text)", className)}>
-      {currencyNarrowSymbol}
-      {withoutTrailingZerosAndCurrency}
+      <Money data={data} as="span" withoutTrailingZeros />
     </span>
   );
 }

@@ -678,6 +678,11 @@ export function useLimitMessages(): string[] {
     }
 
     const byQuantity = error.limitBy === "QUANTITY";
+    // Amount limits are in the shop currency (v1.1). Without it, B2Bridge's
+    // own message, already written in it, rather than a guessed currency.
+    if (!byQuantity && !state.shopCurrency) {
+      return error.message;
+    }
     const limit = byQuantity
       ? String(value)
       : new Intl.NumberFormat(

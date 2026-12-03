@@ -25,7 +25,11 @@ export const MAX_LINES = 250;
 export const MAX_QUANTITY = 1_000_000;
 
 type CartKeySource = {
-  buyerIdentity?: { customer?: { id?: string | null } | null } | null;
+  buyerIdentity?: {
+    customer?: { id?: string | null } | null;
+    countryCode?: string | null;
+    purchasingCompany?: { location?: { id?: string | null } | null } | null;
+  } | null;
   lines?: {
     nodes?: ReadonlyArray<{
       merchandise?: { id?: string | null } | null;
@@ -34,13 +38,15 @@ type CartKeySource = {
   } | null;
 };
 
-/** The same buyer/market identity on the client and the pricing route. */
+/** The same buyer, locale and company location on both pricing paths. */
 export function cartPricingIdentity(
   cart: CartKeySource | null,
   path: string,
 ): string {
   const customerId = cart?.buyerIdentity?.customer?.id;
-  return `${path}|${customerId ? normId(customerId) : "guest"}`;
+  const countryCode = cart?.buyerIdentity?.countryCode ?? "";
+  const locationId = cart?.buyerIdentity?.purchasingCompany?.location?.id;
+  return `${path}|${customerId ? normId(customerId) : "guest"}|${countryCode}|${locationId ? normId(locationId) : ""}`;
 }
 
 /** Include every line quantity so a response cannot price a different cart. */

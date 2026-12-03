@@ -20,7 +20,26 @@ function contextForLocation(location) {
       getBuyer: async () => ({ companyLocationId: LOCATION_ID }),
       graphql: async (document) => {
         if (document === CUSTOMER_LOCATIONS_QUERY) {
-          return { data: { customer: { id: "gid://shopify/Customer/1" } } };
+          // The location is one of the customer's, as the Customer Account
+          // API lists it; one that is not theirs is never sent.
+          return {
+            data: {
+              customer: {
+                id: "gid://shopify/Customer/1",
+                companyContacts: {
+                  edges: [
+                    {
+                      node: {
+                        company: {
+                          locations: { edges: [{ node: { id: LOCATION_ID } }] },
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          };
         }
         if (document === COMPANY_LOCATION_MARKET_QUERY) {
           return { data: { companyLocation: location } };

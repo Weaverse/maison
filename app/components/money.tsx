@@ -10,10 +10,11 @@ import type { I18nLocale } from "~/types/locale";
 import { intlLocale } from "~/utils/locale";
 
 type MoneyData = Partial<MoneyV2>;
+const EXPLICIT_DOLLAR_SYMBOLS = new Map<string, string>();
 
 /**
- * Formats `money` the way `locale` writes prices: `$1,234.56` in en-CA,
- * `1.234.567 ₫` in vi-VN.
+ * Formats `money` the way `locale` writes prices. The rendered Money component
+ * also disambiguates dollar signs (for example, CA$ in en-CA).
  *
  * Classic Hydrogen's `<Money>` formatted every price as en-US, since the
  * theme never set a `ShopifyProvider` locale; prices now follow the locale
@@ -37,6 +38,30 @@ export function formatLocaleMoney(
  */
 export function useMoney(money: MoneyData) {
   return formatLocaleMoney(money, useSelectedLocale());
+}
+
+/** Keep locale-specific numbers while identifying currencies that render as `$`. */
+function explicitDollarSymbol(currencyCode: string, localizedSymbol: string) {
+  if (localizedSymbol !== "$" || !currencyCode) {
+    return localizedSymbol;
+  }
+
+  const cachedSymbol = EXPLICIT_DOLLAR_SYMBOLS.get(currencyCode);
+  if (cachedSymbol) {
+    return cachedSymbol;
+  }
+
+  const globalSymbol = new Intl.NumberFormat("en-001", {
+    style: "currency",
+    currency: currencyCode,
+  })
+    .formatToParts(0)
+    .find((part) => part.type === "currency")?.value;
+
+  const explicitSymbol =
+    globalSymbol && globalSymbol !== "$" ? globalSymbol : `${currencyCode} `;
+  EXPLICIT_DOLLAR_SYMBOLS.set(currencyCode, explicitSymbol);
+  return explicitSymbol;
 }
 
 type MoneyPropsBase<T extends ElementType> = {
@@ -85,6 +110,15 @@ export function Money<T extends ElementType = "div">({
   } else if (withoutTrailingZeros) {
     output = money.withoutTrailingZeros;
   }
+  if (!withoutCurrency) {
+    const symbol = explicitDollarSymbol(
+      data.currencyCode ?? "",
+      money.currencySymbol,
+    );
+    if (symbol !== money.currencySymbol) {
+      output = output.replace(money.currencySymbol, symbol);
+    }
+  }
   return (
     <Wrapper {...passthroughProps}>
       {output}
@@ -101,8 +135,8 @@ export function Money<T extends ElementType = "div">({
 function isMoney(money: MoneyData): money is MoneyV2 {
   return (
     typeof money.amount === "string" &&
-    !!money.amount &&
+    Boolean(money.amount) &&
     typeof money.currencyCode === "string" &&
-    !!money.currencyCode
+    Boolean(money.currencyCode)
   );
 }

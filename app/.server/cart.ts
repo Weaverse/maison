@@ -36,6 +36,11 @@ const CART_FRAGMENT = gql(`
   fragment CartFragment on Cart {
     buyerIdentity {
       countryCode
+      purchasingCompany {
+        location {
+          id
+        }
+      }
       email
       phone
       customer {

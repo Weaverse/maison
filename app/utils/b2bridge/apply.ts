@@ -86,13 +86,10 @@ export function applyOverlays(
       const overlay = numericId ? overlays.get(numericId) : undefined;
       if (overlay) {
         const node = value as Record<string, unknown>;
-        // The currency always comes from the Shopify variant being replaced,
-        // never from the overlay: B2Bridge returns bare numbers with no
-        // currency at all, so the only trustworthy source is the money object
-        // Shopify already resolved for this market. Reading it here also means
-        // the overlay cannot disagree with the price it is replacing.
-        const currencyCode =
-          (value.price?.currencyCode as string) ?? overlay.price.currencyCode;
+        // The overlay's currency: B2Bridge's (`localizeOverlays`), which is
+        // the market of the buyer's company location and the one the cart and
+        // the invoice charge in. It need not be the page's currency.
+        const currencyCode = overlay.price.currencyCode;
         // Kept beside the replacement, not instead of it: a component that
         // needs the list price — to apply a rate measured against it — has no
         // other way back to it once `price` is overwritten.
