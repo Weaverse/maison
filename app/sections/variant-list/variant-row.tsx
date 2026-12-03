@@ -768,7 +768,14 @@ function QuantityUpdateButtons({
   );
 }
 
-const VOLUME_PRICING_PANEL = "bg-white text-body shadow-lg rounded-2xl p-0";
+// `overflow-hidden` belongs to the radius rather than to the layout. The panel
+// is on `p-0` so the rows run its full width, and `odd:bg-line-subtle` paints
+// the last of them square across the bottom corners whenever the count is odd
+// — which it is for a variant with no price breaks at all, the commonest case
+// of the three. A child's background is not clipped by its parent's
+// `border-radius` on its own, and at the old 8px this was too small to see.
+const VOLUME_PRICING_PANEL =
+  "bg-white text-body shadow-lg rounded-2xl overflow-hidden p-0";
 const VOLUME_PRICING_ICON =
   "cursor-pointer hover:scale-125 duration-300 text-body-subtle";
 
