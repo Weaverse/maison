@@ -24,6 +24,9 @@ const CHECK_IGNORES = [
   ".react-router",
   "app/utils/string-parser.ts",
   "app/hooks/use-3rd-stuff.ts",
+  // Written by scripts/test-support/product-options-golden.mjs from classic
+  // hydrogen-react's output; kept as generated.
+  "scripts/test-support/product-options.golden.json",
   "pnpm-lock.yaml",
   ".vscode",
   "prisma",
