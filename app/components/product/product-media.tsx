@@ -202,7 +202,7 @@ export function ProductMedia(props: ProductMediaProps) {
                       imageAspectRatio={imageAspectRatio}
                       index={idx}
                       className={cn(
-                        "w-full max-w-none object-cover lg:h-full lg:w-full rounded-2xl",
+                        "w-full max-w-none object-cover lg:h-full lg:w-full rounded-2xl bg-line-subtle",
                         idx === 0 &&
                           hasSharedTransition &&
                           "[&_img]:[view-transition-name:image-expand]",

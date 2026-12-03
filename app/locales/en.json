@@ -128,7 +128,7 @@
   },
   "search": {
     "label": "Search",
-    "placeholder": "Search our store...",
+    "placeholder": "What are you looking for?",
     "popular": "Popular searches:",
     "tabProducts": "Products",
     "tabCollections": "Collections",

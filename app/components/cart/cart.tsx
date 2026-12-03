@@ -1089,9 +1089,15 @@ function CartEmpty({
           {t("cart.startShopping")}
         </Link>
       </div>
+      {/* `medium` is page rhythm — `py-8 md:py-12 lg:py-16`, and those
+          breakpoints read the viewport, not this 400px drawer, so on a desktop
+          it took the 64px step. Stacked on the wrapper's own `space-y-12` that
+          put 112px of nothing between Start Shopping and the best sellers. The
+          drawer keeps the wrapper's 48px and nothing further; the cart page is
+          a page and still wants the page rhythm. */}
       <Section
         width={layout === "drawer" ? "full" : "fixed"}
-        verticalPadding="medium"
+        verticalPadding={layout === "drawer" ? "none" : "medium"}
       >
         <div className="grid gap-4">
           <CartBestSellers

@@ -55,7 +55,7 @@ export function Sort() {
           sideOffset={8}
           align="end"
           className={cn(
-            "z-50 flex h-fit w-60 flex-col items-start gap-4 rounded border border-line-subtle bg-background p-6 text-left text-sm leading-[1.6] tracking-[0.28px] uppercase",
+            "z-50 flex h-fit w-60 flex-col items-start gap-4 rounded-2xl border border-line-subtle bg-background p-6 text-left text-sm leading-[1.6] tracking-[0.28px] uppercase",
             "data-[state=open]:animate-scale-in",
             "data-[state=closed]:animate-scale-out",
           )}
