@@ -768,7 +768,7 @@ function QuantityUpdateButtons({
   );
 }
 
-const VOLUME_PRICING_PANEL = "bg-white text-body shadow-lg rounded-lg p-0";
+const VOLUME_PRICING_PANEL = "bg-white text-body shadow-lg rounded-2xl p-0";
 const VOLUME_PRICING_ICON =
   "cursor-pointer hover:scale-125 duration-300 text-body-subtle";
 
