@@ -1,3 +1,4 @@
+import { ArrowRightIcon } from "@phosphor-icons/react";
 import * as Accordion from "@radix-ui/react-accordion";
 import { useThemeSettings, useTranslation } from "@weaverse/hydrogen";
 import clsx from "clsx";
@@ -17,13 +18,14 @@ import {
   PaypalIcon,
   VisaIcon,
 } from "../icons";
-import Link from "../link";
+import Link, { variants } from "../link";
 import { layoutWidth } from "./container";
 import { CountrySelector } from "./country-selector";
 
-// Traced from the Figma newsletter assets. Like the divider star these are
-// stroked paths (stroke-width 2 on an 18px viewBox), so Phosphor's filled
-// outlines are not a match.
+// Traced from the Figma newsletter asset. Like the divider star it is a
+// stroked path (stroke-width 2 on an 18px viewBox), so Phosphor's filled
+// outlines are not a match. The Send arrow beside it is the opposite case:
+// the design draws Phosphor's filled ArrowRight, so that one is imported.
 function MailIcon() {
   return (
     <svg
@@ -36,26 +38,6 @@ function MailIcon() {
     >
       <path
         d="M16.5006 5.25038L9.75681 9.5452C9.52796 9.67809 9.26802 9.74809 9.00338 9.74809C8.73873 9.74809 8.47879 9.67809 8.24994 9.5452L1.4994 5.25038M2.99952 3.0006H15.0005C15.829 3.0006 16.5006 3.67211 16.5006 4.50045V13.4996C16.5006 14.3279 15.829 14.9994 15.0005 14.9994H2.99952C2.17103 14.9994 1.4994 14.3279 1.4994 13.4996V4.50045C1.4994 3.67211 2.17103 3.0006 2.99952 3.0006Z"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeWidth="2"
-      />
-    </svg>
-  );
-}
-
-function ArrowRightIcon() {
-  return (
-    <svg
-      aria-hidden
-      fill="none"
-      height="18"
-      viewBox="0 0 18 18"
-      width="18"
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <path
-        d="M3.7494 9H14.2506M9 14.2506L14.2506 9L9 3.7494"
         stroke="currentColor"
         strokeLinecap="round"
         strokeWidth="2"
@@ -239,13 +221,31 @@ export function Footer() {
                         className="min-w-0 grow bg-transparent text-[#F1F1E6] text-base placeholder:text-[#A79D95] focus-visible:outline-hidden"
                       />
                     </div>
+                    {/* Figma nodes 1232-25676 (1440), 4549-7639 (834) and
+                        6964-12199 (390): the design draws this as the theme's
+                        Secondary button, so it takes that variant rather than
+                        its own colours — the merchant's button settings then
+                        reach it like every other button. The variant's 18px
+                        vertical padding makes it 50px tall against the 48px
+                        field, which is what the design shows; the row centres
+                        them.
+
+                        It keeps its content width at every size, 107px in all
+                        three frames. On the narrow one the design stacks it
+                        under the field rather than stretching it across, which
+                        is what the column's `items-start` gives it. */}
                     <button
                       type="submit"
                       disabled={fetcher.state === "submitting"}
-                      className="flex h-12 w-full shrink-0 items-center justify-center gap-2 rounded-[12px] bg-[#F1F1E6] px-4 font-bold text-[#2B2620] text-base transition-opacity hover:opacity-90 disabled:opacity-50 sm:w-auto"
+                      className={cn(
+                        variants({ variant: "secondary" }),
+                        // `leading-none` is restated because `text-sm` carries a line height of
+                        // its own in Tailwind v4, which merges out the one the variant set.
+                        "shrink-0 gap-2 text-sm leading-none tracking-[0.28px] disabled:opacity-50",
+                      )}
                     >
                       {newsletterButtonText}
-                      <ArrowRightIcon />
+                      <ArrowRightIcon className="size-3.5" />
                     </button>
                   </div>
                 </fetcher.Form>
