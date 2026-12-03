@@ -4,6 +4,7 @@ import * as serverBuild from "virtual:react-router/server-build";
 import { cartHandlers, createThemeCartHandlers } from "~/.server/cart";
 import { type AppContext, createAppContext } from "~/.server/context";
 import { getCustomerAccountHandlers } from "~/.server/customer-account";
+import { handleUcpProfile } from "~/.server/ucp-profile";
 import {
   b2bridgeOwnsCheckout,
   checkoutRouting,
@@ -31,6 +32,7 @@ const handleRequest = createRequestHandler(serverBuild, process.env.NODE_ENV);
  * Hydrogen 2026.10 is a library: this handler composes the request lifecycle
  * that the classic framework owned.
  *
+ * 0. Answer `/.well-known/ucp` (public, cacheable) before any of this.
  * 1. Build the request context and clients, and decide whose cart this
  *    request may touch (`resolveCartOwnership`).
  * 2. Refuse cart writes while the shopper's identity is unknown, and hand
@@ -65,6 +67,15 @@ export default {
           status: 301,
           headers: { location: url.pathname.replace(/\/+/g, "/") },
         });
+      }
+
+      // Public and cacheable: answered before the session is read.
+      const ucpProfile = await handleUcpProfile(
+        request,
+        env.PUBLIC_STORE_DOMAIN,
+      );
+      if (ucpProfile) {
+        return ucpProfile;
       }
 
       const appContext = await createAppContext(request, env, executionContext);

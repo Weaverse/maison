@@ -84,4 +84,19 @@ test.describe("Server routes", () => {
     expect(response.status()).toBe(301);
     expect(response.headers().location).toContain("after=abc");
   });
+
+  // AI shopping agents look for it here (Weaverse/maison#8).
+  test("/.well-known/ucp serves the store's UCP profile", async ({
+    request,
+  }) => {
+    const response = await request.get("/.well-known/ucp", {
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toContain("application/json");
+    expect(response.headers()["set-cookie"]).toBeUndefined();
+    expect(response.headers()["cache-control"]).toContain("public");
+    const profile = await response.json();
+    expect(profile.ucp?.version).toBe("2026-08-25");
+  });
 });

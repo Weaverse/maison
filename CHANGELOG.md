@@ -23,6 +23,7 @@ Maison now runs on Hydrogen 2026.10 and @weaverse/hydrogen 6 ([#8](https://githu
 - Changing country reloads the page in the new market.
 - An empty order note now clears the note.
 - A discount link (`/discount/CODE`) Shopify refuses answers with an error page instead of redirecting as if it had applied.
+- `/.well-known/ucp` serves the store's UCP profile, so AI shopping agents can discover the store.
 
 ### Accounts
 
