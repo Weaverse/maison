@@ -146,13 +146,16 @@ test.describe("Standard Actions timing", () => {
     await page.waitForSelector("main");
     // Changed outside Standard Actions before the script arrives, as a gift
     // card is: the page's loader data has no cart.
-    // The first variant in the page's loader data.
-    const variantId = await page.evaluate(
-      () =>
-        document.documentElement.innerHTML.match(
-          /ProductVariant\\?\/(\d+)/,
-        )?.[1],
-    );
+    // The first variant in the page's loader data. It streams in well after
+    // `main` (about 270 KB later on a deployed preview), so wait for it.
+    const variantId = await (
+      await page.waitForFunction(
+        () =>
+          document.documentElement.innerHTML.match(
+            /ProductVariant\\?\/(\d+)/,
+          )?.[1],
+      )
+    ).jsonValue();
     expect(variantId, "a variant id in the page").toBeTruthy();
     const added = await page.request.post("/api/cart", {
       data: {
