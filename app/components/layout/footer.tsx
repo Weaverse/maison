@@ -1,6 +1,5 @@
 import * as Accordion from "@radix-ui/react-accordion";
 import { useThemeSettings, useTranslation } from "@weaverse/hydrogen";
-import { cva } from "class-variance-authority";
 import clsx from "clsx";
 import { useFetcher, useRouteLoaderData } from "react-router";
 import { CompanyLocationButton } from "~/components/b2b/company-location-button";
@@ -19,22 +18,8 @@ import {
   VisaIcon,
 } from "../icons";
 import Link from "../link";
+import { layoutWidth } from "./container";
 import { CountrySelector } from "./country-selector";
-
-const variants = cva("", {
-  variants: {
-    width: {
-      full: "",
-      stretch: "",
-      fixed: "mx-auto max-w-(--page-width)",
-    },
-    padding: {
-      full: "",
-      stretch: "px-3 md:px-10 lg:px-16",
-      fixed: "mx-auto px-5 md:px-6 lg:px-6",
-    },
-  },
-});
 
 // Traced from the Figma newsletter assets. Like the divider star these are
 // stroked paths (stroke-width 2 on an 18px viewBox), so Phosphor's filled
@@ -182,10 +167,10 @@ export function Footer() {
     <footer
       className={cn(
         "w-full bg-(--color-footer-bg) pt-9 text-(--color-footer-text) lg:pt-16",
-        variants({ padding: footerWidth }),
+        layoutWidth({ padding: footerWidth }),
       )}
     >
-      <div className={cn("h-full w-full", variants({ width: footerWidth }))}>
+      <div className={layoutWidth({ width: footerWidth })}>
         <div className="pb-10">
           <div className="flex w-full flex-col gap-16 md:flex-row md:gap-6 lg:gap-16">
             {/* Brand */}

@@ -2,6 +2,8 @@ import { useThemeSettings } from "@weaverse/hydrogen";
 import { useEffect } from "react";
 import { CompanyLocationButton } from "~/components/b2b/company-location-button";
 import { resolveSocialSlots } from "~/components/layout/social-icons";
+import { cn } from "~/utils/cn";
+import { layoutWidth } from "./container";
 
 const MAX_DURATION = 20;
 
@@ -14,6 +16,9 @@ export function ScrollingAnnouncement() {
     topbarBgColor,
     topbarScrollingGap,
     topbarScrollingSpeed,
+    // The bar sits directly above the nav, so it measures its content against
+    // the nav's width rather than a setting of its own.
+    headerWidth,
   } = themeSettings;
 
   function updateStyles() {
@@ -43,7 +48,10 @@ export function ScrollingAnnouncement() {
   return (
     <div
       id="announcement-bar"
-      className="relative flex w-full items-center justify-center py-3 xl:py-2"
+      className={cn(
+        "relative flex w-full items-center justify-center py-3 xl:py-2",
+        layoutWidth({ padding: headerWidth }),
+      )}
       style={
         {
           height: `${topbarHeight}px`,
@@ -52,7 +60,12 @@ export function ScrollingAnnouncement() {
         } as React.CSSProperties
       }
     >
-      <div className="mx-auto flex h-full w-full max-w-(--page-width) items-center justify-center px-5 md:px-8 xl:gap-8 xl:px-10">
+      <div
+        className={cn(
+          "flex items-center justify-center xl:gap-8",
+          layoutWidth({ width: headerWidth }),
+        )}
+      >
         {/* Left — socials */}
         <div className="hidden flex-1 items-center gap-3 xl:flex">
           {socials.map(({ key, name, to, Icon }) => (
