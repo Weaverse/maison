@@ -37,6 +37,17 @@ Maison now runs on Hydrogen 2026.10 and @weaverse/hydrogen 6 ([#8](https://githu
 - Shopify analytics and the Google Tag Manager events (`page_viewed`, `product_viewed`, `cart_updated`) now go through Shopify's Customer Privacy consent. Without a privacy banner, visitors in regions that require consent send none of these events; enable Shopify's banner if you need them. GTM itself still loads on every page.
 - Cart events (`cart_updated`, add and remove) are sent again.
 
+### Theme settings
+
+- The announcement bar and the footer each own their social icons now: a row of
+  slots, every slot picking a mark and a link, with a count deciding how many
+  are on screen. The four settings that used to feed both rows —
+  `socialInstagram`, `socialX`, `socialLinkedIn`, `socialFacebook` — no longer
+  appear in Studio. A row whose own slots are all empty still reads them, so a
+  shop that upgrades keeps its icons, but the links are worth re-entering in
+  the new fields: the fallback ends for a row as soon as one of its slots has a
+  link.
+
 ### Known limitations
 
 - A buyer who opens Shopify's own checkout URL directly can still check out at Shopify's price; blocking that needs a rule on the Shopify side.

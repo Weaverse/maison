@@ -36,6 +36,7 @@ import {
   useCartMutating,
   useLinePending,
   usePendingCartAdds,
+  useSettledCart,
 } from "~/components/cart/cart-store";
 import { SubscriptionIcon } from "~/components/icons";
 import { Image } from "~/components/image";
@@ -162,7 +163,14 @@ function CartLinePending({
   const { t } = useTranslation();
 
   return (
-    <li aria-live="polite" className={clsx("flex gap-3 sm:gap-4", className)}>
+    <li
+      aria-live="polite"
+      className={clsx(
+        "flex min-h-[180px]",
+        layout === "page" ? "gap-3.5 not-last:pb-6 sm:gap-4" : "gap-3 sm:gap-4",
+        className,
+      )}
+    >
       <span className="sr-only">{t("cart.updating")}</span>
       <Skeleton
         className={clsx(
@@ -230,6 +238,7 @@ function CartLines({
   const mutating = useCartMutating();
   const pendingLines = useCart((state) => state.pending.lines.size);
   const pendingAdds = usePendingCartAdds();
+  const settledCart = useSettledCart();
   const pendingNewLines = pendingAdds
     .flatMap((batch) => batch.lines)
     .filter(
@@ -271,11 +280,16 @@ function CartLines({
               key={line.id}
               line={line}
               layout={layout}
-              adding={pendingAdds.some((batch) =>
-                batch.lines.some((addition) =>
-                  cartLineMatchesAddition(line, addition),
-                ),
-              )}
+              addingNew={
+                !settledCart?.lines?.nodes.some(
+                  (settledLine) => settledLine.id === line.id,
+                ) &&
+                pendingAdds.some((batch) =>
+                  batch.lines.some((addition) =>
+                    cartLineMatchesAddition(line, addition),
+                  ),
+                )
+              }
               className={layout === "page" && index > 0 ? "pt-6" : ""}
             />
           ))}
@@ -518,28 +532,26 @@ function CartCheckoutActions({
 function CartLineItem({
   line,
   layout,
-  adding,
+  addingNew,
   className,
 }: {
   line: CartLine;
   layout: Layouts;
-  adding: boolean;
+  addingNew: boolean;
   className?: string;
 }) {
   const mutating = useCartMutating();
   const lineId = line?.id ?? "";
-  const linePending = useLinePending(lineId);
   if (!lineId) {
     return null;
   }
 
   const { id, quantity, merchandise } = line;
 
-  // A new line can already carry the variant's details in the cart store while
-  // Shopify is still confirming it. An add to an existing line also changes
-  // that line optimistically. Show a placeholder for either pending line while
-  // leaving unrelated cart lines visible.
-  if (isOptimisticLine(line) || linePending || adding) {
+  // A newly added line can carry product details before Shopify confirms it.
+  // Quantity changes to an existing line keep its product details visible;
+  // only the price and saving wait for B2Bridge to reprice them.
+  if (isOptimisticLine(line) || addingNew) {
     return <CartLinePending layout={layout} className={className} />;
   }
 
@@ -572,7 +584,7 @@ function CartLineItem({
   return (
     <li
       className={clsx(
-        "flex",
+        "flex min-h-[180px]",
         layout === "page" ? "gap-3.5 not-last:pb-6 sm:gap-4" : "gap-3 sm:gap-4",
         className,
       )}
@@ -584,7 +596,10 @@ function CartLineItem({
             height={250}
             data={image}
             className={clsx(
-              "aspect-square h-auto rounded-xl object-cover",
+              // The tile keeps the subtle background while the file is still
+              // in flight, so a line item reads as a product straight away
+              // instead of a blank white square.
+              "aspect-square h-auto rounded-xl bg-line-subtle object-cover",
               layout === "page" ? "w-[120px] sm:w-[160px]" : "w-[140px]",
             )}
             alt={title}
@@ -1008,7 +1023,28 @@ function CartLinePrice({
   const pricedByB2Bridge = Boolean(b2bPrice) && b2bState?.status === "priced";
 
   if (!(line?.cost?.amountPerQuantity && line?.cost?.totalAmount)) {
-    return null;
+    // A line Shopify has not priced yet: an optimistic line can arrive with
+    // no `cost` at all, so this ran before there was any figure to show.
+    // Rendering nothing left the cell empty for as long as the reply took,
+    // and the price then appeared out of blank space rather than resolving in
+    // place. A placeholder holds the cell instead, the same one a repricing
+    // line uses.
+    //
+    // Only for the price itself: a compare-at figure may legitimately not
+    // exist, and standing a bar where no saving was about to appear would add
+    // a row and take it away again.
+    if (priceType !== "regular") {
+      return null;
+    }
+    return (
+      <span className={clsx("inline-flex flex-col items-end", className)}>
+        <Skeleton
+          as="span"
+          className="h-4 w-16 rounded"
+          aria-label="Updating price"
+        />
+      </span>
+    );
   }
 
   // The theme's own spinner follows this line's pending change in the cart
@@ -1191,9 +1227,15 @@ function CartEmpty({
           {t("cart.startShopping")}
         </Link>
       </div>
+      {/* `medium` is page rhythm — `py-8 md:py-12 lg:py-16`, and those
+          breakpoints read the viewport, not this 400px drawer, so on a desktop
+          it took the 64px step. Stacked on the wrapper's own `space-y-12` that
+          put 112px of nothing between Start Shopping and the best sellers. The
+          drawer keeps the wrapper's 48px and nothing further; the cart page is
+          a page and still wants the page rhythm. */}
       <Section
         width={layout === "drawer" ? "full" : "fixed"}
-        verticalPadding="medium"
+        verticalPadding={layout === "drawer" ? "none" : "medium"}
       >
         <div className="grid gap-4">
           <CartBestSellers

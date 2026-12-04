@@ -34,7 +34,7 @@ export function OutletModal({
           }
           aria-describedby={undefined}
         >
-          <div className="relative w-[500px] max-w-[90vw] bg-(--color-background) px-6 py-3">
+          <div className="relative w-[500px] max-w-[90vw] rounded-2xl bg-(--color-background) px-6 py-3">
             <VisuallyHidden.Root asChild>
               <Dialog.Title>{t("account.modalTitle")}</Dialog.Title>
             </VisuallyHidden.Root>

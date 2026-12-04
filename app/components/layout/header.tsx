@@ -1,6 +1,5 @@
 import { MagnifyingGlassIcon, UserIcon } from "@phosphor-icons/react";
 import { useThemeSettings } from "@weaverse/hydrogen/react-router";
-import { cva } from "class-variance-authority";
 import clsx from "clsx";
 import { Suspense, useSyncExternalStore } from "react";
 import {
@@ -15,27 +14,13 @@ import type { RootLoader } from "~/root";
 import { cn } from "~/utils/cn";
 import { DEFAULT_LOCALE } from "~/utils/const";
 import { CartDrawer } from "./cart-drawer";
+import { layoutWidth } from "./container";
 import { DesktopMenu } from "./desktop-menu";
 import { MobileMenu } from "./mobile-menu";
 import {
   PredictiveSearchButton,
   toggleSearchDrawer,
 } from "./predictive-search";
-
-const variants = cva("", {
-  variants: {
-    width: {
-      full: "h-full w-full",
-      stretch: "h-full w-full",
-      fixed: "mx-auto h-full w-full max-w-(--page-width)",
-    },
-    padding: {
-      full: "",
-      stretch: "px-3 md:px-10 xl:px-16",
-      fixed: "mx-auto px-5 md:px-6 xl:px-10",
-    },
-  },
-});
 
 function useIsHomeCheck() {
   const { pathname } = useLocation();
@@ -78,7 +63,7 @@ export function Header() {
         "bg-(--color-header-bg) hover:bg-(--color-header-bg)",
         "text-(--color-header-text) hover:text-(--color-header-text)",
         "border-line-subtle border-b",
-        variants({ padding: headerWidth }),
+        layoutWidth({ padding: headerWidth }),
         scrolled ? "shadow-header" : "shadow-none",
         enableTransparent
           ? [
@@ -105,7 +90,7 @@ export function Header() {
         style={{ height: "var(--height-nav)" }}
         className={cn(
           "flex items-center justify-between gap-2 py-1.5 xl:gap-8 xl:py-3",
-          variants({ width: headerWidth }),
+          layoutWidth({ width: headerWidth }),
         )}
       >
         <MobileMenu />
