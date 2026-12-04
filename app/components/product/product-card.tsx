@@ -231,14 +231,14 @@ export function ProductCard({
           )}
         >
           {placeholder ? (
-            <span className="pb-1 font-semibold line-clamp-2 leading-normal">
+            <span className="-mx-0.5 px-0.5 pb-1 font-semibold line-clamp-2 leading-normal">
               {product.title}
             </span>
           ) : (
             <Link
               to={`/products/${product.handle}?${params.toString()}`}
               prefetch="intent"
-              className="pb-1 font-semibold line-clamp-2"
+              className="-mx-0.5 px-0.5 pb-1 font-semibold line-clamp-2"
             >
               <RevealUnderline className="leading-normal group-hover:bg-size-[100%_1px]">
                 {product.title}
