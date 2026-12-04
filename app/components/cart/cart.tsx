@@ -27,12 +27,15 @@ import {
 import {
   type CartData,
   type CartLine,
+  type CartLineAddition,
   isOptimisticLine,
   useCart,
   useCartActions,
   useCartData,
   useCartForm,
+  useCartMutating,
   useLinePending,
+  usePendingCartAdds,
 } from "~/components/cart/cart-store";
 import { SubscriptionIcon } from "~/components/icons";
 import { Image } from "~/components/image";
@@ -73,16 +76,107 @@ export function Cart({
 }) {
   const cart = useCartData();
   const loading = useCart((state) => state.loading);
+  const pendingLines = useCart((state) => state.pending.lines.size);
+  const pendingAdds = usePendingCartAdds();
+  const pendingAddCount = pendingAdds.reduce(
+    (count, batch) => count + batch.lines.length,
+    0,
+  );
   const linesCount = Boolean(cart?.lines?.nodes?.length || 0);
   const cartHasItems = Boolean(cart) && (cart.totalQuantity ?? 0) > 0;
+  const isEmpty = !(loading || cartHasItems || linesCount || pendingAddCount);
+  // Quick Shop is opened from a card inside CartEmpty. Keep that card mounted
+  // behind its portal after the first add, or the modal vanishes when the cart
+  // switches from its empty view to the new line.
+  const [keepEmptyMounted, setKeepEmptyMounted] = useState(isEmpty);
+
+  useEffect(() => {
+    if (isEmpty) {
+      setKeepEmptyMounted(true);
+    }
+  }, [isEmpty]);
 
   return (
     <B2BPricingProvider>
       {cartHasItems && <CartDetails cart={cart} layout={layout} />}
-      {!(loading || cartHasItems || linesCount) && (
-        <CartEmpty onClose={onClose} layout={layout} />
+      {!cartHasItems && !isEmpty && (
+        <CartPending
+          layout={layout}
+          lineCount={Math.max(1, pendingLines, pendingAddCount)}
+        />
+      )}
+      {(isEmpty || keepEmptyMounted) && (
+        <div className={isEmpty ? "contents" : "hidden"}>
+          <CartEmpty onClose={onClose} layout={layout} />
+        </div>
       )}
     </B2BPricingProvider>
+  );
+}
+
+/**
+ * The first add can briefly have no line to draw while the cart store creates
+ * the cart. Keep the drawer occupied with the same pulsing bars used for prices
+ * instead of showing an empty panel with only a checkout spinner.
+ */
+function CartPending({
+  layout,
+  lineCount,
+}: {
+  layout: Layouts;
+  lineCount: number;
+}) {
+  return (
+    <div
+      className={clsx(
+        "flex flex-col gap-6",
+        layout === "drawer"
+          ? "min-h-0 flex-1 px-5"
+          : "mx-auto w-full max-w-(--page-width) pb-12",
+      )}
+    >
+      <ul className="grid gap-6">
+        {Array.from({ length: lineCount }, (_, index) => (
+          <CartLinePending key={index} layout={layout} />
+        ))}
+      </ul>
+      <div className="mt-auto flex flex-col gap-4 border-t border-line-subtle pt-5">
+        <div className="flex justify-between gap-4">
+          <Skeleton className="h-5 w-24 rounded" />
+          <Skeleton className="h-5 w-20 rounded" />
+        </div>
+        <Skeleton className="h-11 w-full rounded-(--btn-border-radius)" />
+        <Skeleton className="h-11 w-full rounded-(--btn-border-radius)" />
+      </div>
+    </div>
+  );
+}
+
+function CartLinePending({
+  layout,
+  className,
+}: {
+  layout: Layouts;
+  className?: string;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <li aria-live="polite" className={clsx("flex gap-3 sm:gap-4", className)}>
+      <span className="sr-only">{t("cart.updating")}</span>
+      <Skeleton
+        className={clsx(
+          "aspect-square shrink-0 rounded-xl",
+          layout === "drawer" ? "w-[140px]" : "w-[120px] sm:w-[160px]",
+        )}
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-3 py-1">
+        <Skeleton className="h-5 w-2/3 rounded" />
+        <Skeleton className="h-4 w-1/2 rounded" />
+        <Skeleton className="mt-auto h-5 w-24 rounded" />
+        <Skeleton className="h-10 w-36 rounded" />
+      </div>
+    </li>
   );
 }
 
@@ -133,6 +227,15 @@ function CartLines({
   lines: CartLine[];
 }) {
   const currentLines = cartLines;
+  const mutating = useCartMutating();
+  const pendingLines = useCart((state) => state.pending.lines.size);
+  const pendingAdds = usePendingCartAdds();
+  const pendingNewLines = pendingAdds
+    .flatMap((batch) => batch.lines)
+    .filter(
+      (addition) =>
+        !currentLines.some((line) => cartLineMatchesAddition(line, addition)),
+    );
   const scrollRef = useRef(null);
   const { y } = useScroll(scrollRef);
 
@@ -154,17 +257,49 @@ function CartLines({
             layout === "drawer" && "gap-6 px-5",
           )}
         >
+          {pendingNewLines.map((_, index) => (
+            <CartLinePending key={`add:${index}`} layout={layout} />
+          ))}
+          {currentLines.length === 0 &&
+            pendingNewLines.length === 0 &&
+            mutating &&
+            Array.from({ length: Math.max(1, pendingLines) }, (_, index) => (
+              <CartLinePending key={index} layout={layout} />
+            ))}
           {currentLines.map((line, index) => (
             <CartLineItem
               key={line.id}
               line={line}
               layout={layout}
+              adding={pendingAdds.some((batch) =>
+                batch.lines.some((addition) =>
+                  cartLineMatchesAddition(line, addition),
+                ),
+              )}
               className={layout === "page" && index > 0 ? "pt-6" : ""}
             />
           ))}
         </ul>
       </ScrollArea>
     </div>
+  );
+}
+
+function cartLineMatchesAddition(line: CartLine, addition: CartLineAddition) {
+  const lineAttributes = line.attributes ?? [];
+  const additionAttributes = addition.attributes ?? [];
+  return (
+    line.merchandise?.id === addition.merchandiseId &&
+    (line.sellingPlanAllocation?.sellingPlan?.id ?? undefined) ===
+      addition.sellingPlanId &&
+    lineAttributes.length === additionAttributes.length &&
+    additionAttributes.every((attribute) =>
+      lineAttributes.some(
+        (lineAttribute) =>
+          lineAttribute.key === attribute.key &&
+          lineAttribute.value === attribute.value,
+      ),
+    )
   );
 }
 
@@ -383,20 +518,35 @@ function CartCheckoutActions({
 function CartLineItem({
   line,
   layout,
+  adding,
   className,
 }: {
   line: CartLine;
   layout: Layouts;
+  adding: boolean;
   className?: string;
 }) {
-  if (!line?.id) {
+  const mutating = useCartMutating();
+  const lineId = line?.id ?? "";
+  const linePending = useLinePending(lineId);
+  if (!lineId) {
     return null;
   }
 
   const { id, quantity, merchandise } = line;
 
+  // A new line can already carry the variant's details in the cart store while
+  // Shopify is still confirming it. An add to an existing line also changes
+  // that line optimistically. Show a placeholder for either pending line while
+  // leaving unrelated cart lines visible.
+  if (isOptimisticLine(line) || linePending || adding) {
+    return <CartLinePending layout={layout} className={className} />;
+  }
+
   if (typeof quantity === "undefined" || !merchandise?.product) {
-    return null;
+    return mutating ? (
+      <CartLinePending layout={layout} className={className} />
+    ) : null;
   }
 
   let { image, title, product, selectedOptions } = merchandise;

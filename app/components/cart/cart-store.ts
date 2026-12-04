@@ -1,5 +1,5 @@
 import { createCartComponents } from "@shopify/hydrogen/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { cartHandlers } from "~/.server/cart";
 
 /**
@@ -116,6 +116,40 @@ export type CartLineAddition = {
   attributes?: { key: string; value: string }[];
 };
 
+type PendingCartAdd = { lines: CartLineAddition[] };
+const EMPTY_PENDING_CART_ADDS: PendingCartAdd[] = [];
+let pendingCartAdds: PendingCartAdd[] = EMPTY_PENDING_CART_ADDS;
+const pendingCartAddListeners = new Set<() => void>();
+
+function subscribePendingCartAdds(listener: () => void) {
+  pendingCartAddListeners.add(listener);
+  return () => pendingCartAddListeners.delete(listener);
+}
+
+function getPendingCartAdds() {
+  return pendingCartAdds;
+}
+
+function getServerPendingCartAdds() {
+  return EMPTY_PENDING_CART_ADDS;
+}
+
+function updatePendingCartAdds(next: PendingCartAdd[]) {
+  pendingCartAdds = next;
+  for (const listener of pendingCartAddListeners) {
+    listener();
+  }
+}
+
+/** Add requests can be pending before Hydrogen has a line to project. */
+export function usePendingCartAdds() {
+  return useSyncExternalStore(
+    subscribePendingCartAdds,
+    getPendingCartAdds,
+    getServerPendingCartAdds,
+  );
+}
+
 /**
  * Adds lines through Shopify's Standard Actions, so the cart store projects
  * them at once and reconciles them with Shopify's answer.
@@ -130,7 +164,15 @@ export async function addCartLines(lines: CartLineAddition[]) {
   if (!updateCart || updateCart.isDefault?.()) {
     throw new Error("The cart is not ready yet");
   }
-  return updateCart({ lines });
+  const pendingAdd = { lines };
+  updatePendingCartAdds([...pendingCartAdds, pendingAdd]);
+  try {
+    return await updateCart({ lines });
+  } finally {
+    updatePendingCartAdds(
+      pendingCartAdds.filter((entry) => entry !== pendingAdd),
+    );
+  }
 }
 
 /**

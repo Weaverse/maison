@@ -548,6 +548,7 @@ function QuantityUpdateButtons({
   let { markRecalculating, markSubmitted } = useB2BPricing();
   // The store's cart already includes changes Shopify has not confirmed.
   const cart = useCartData();
+  const confirmedCart = useSettledCart();
   const increment = variant.quantityRule.increment || 1;
   const isOutOfStock = !variant.availableForSale;
 
@@ -568,7 +569,19 @@ function QuantityUpdateButtons({
   const [inFlight, setInFlight] = useState(false);
 
   const serverQuantity = activeLine?.quantity ?? 0;
+  const confirmedQuantity =
+    confirmedCart?.lines?.nodes?.find((line) => {
+      const isVariantMatch = line.merchandise.id === variant.id;
+      const linePlanId = line.sellingPlanAllocation?.sellingPlan?.id || null;
+      return isVariantMatch && linePlanId === selectedPlanId;
+    })?.quantity ?? 0;
   const [pendingDelta, setPendingDelta] = useState(0);
+  // Keep the submitted target visible while Standard Actions replaces the
+  // pending delta with its optimistic line and then Shopify's confirmed line.
+  const [submittedQuantity, setSubmittedQuantity] = useState<number | null>(
+    null,
+  );
+  const submittedCartRef = useRef<typeof confirmedCart>(null);
   /**
    * A removal is in flight.
    *
@@ -581,19 +594,41 @@ function QuantityUpdateButtons({
   let [removing, setRemoving] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const displayQuantity = Math.max(0, serverQuantity + pendingDelta);
+  const displayQuantity = Math.max(
+    0,
+    (submittedQuantity ?? serverQuantity) + pendingDelta,
+  );
 
-  function submitCart(change: () => Promise<unknown>) {
+  function submitCart(change: () => Promise<unknown>, target: number) {
     markSubmitted(productId);
+    submittedCartRef.current = confirmedCart;
+    setSubmittedQuantity(target);
     setInFlight(true);
     change()
       .catch((error) => {
         // A refusal shows as the store's line error and rolls back on its own;
         // this catches the runtime not being ready.
         console.error("[variant-list] cart change failed:", error);
+        setSubmittedQuantity(null);
       })
       .finally(() => setInFlight(false));
   }
+
+  useEffect(() => {
+    if (submittedQuantity === null || inFlight) {
+      return;
+    }
+    // A confirmed cart with the requested quantity takes over without a
+    // visible change. If Shopify adjusted the quantity, use its new cart.
+    if (
+      confirmedQuantity === submittedQuantity ||
+      (submittedCartRef.current &&
+        confirmedCart &&
+        confirmedCart !== submittedCartRef.current)
+    ) {
+      setSubmittedQuantity(null);
+    }
+  }, [confirmedCart, confirmedQuantity, inFlight, submittedQuantity]);
 
   // Latest-closure ref: reassigned every render so deferred callers (debounce
   // timer, retry effect) always invoke a flush bound to the freshest state.
@@ -606,8 +641,9 @@ function QuantityUpdateButtons({
     if (pendingDelta === 0) {
       return;
     }
-    if (inFlight) {
-      // Wait for the in-flight change; the retry effect calls back in.
+    if (inFlight || submittedQuantity !== null) {
+      // Wait for the previous change to be confirmed before submitting the
+      // clicks collected while it was in flight.
       return;
     }
 
@@ -616,20 +652,22 @@ function QuantityUpdateButtons({
     if (!activeLine || isOptimisticLine(activeLine)) {
       if (pendingDelta > 0) {
         const quantity = pendingDelta;
-        submitCart(() =>
-          addCartLines([
-            {
-              merchandiseId: variant.id,
-              quantity,
-              ...(selectedPlanId ? { sellingPlanId: selectedPlanId } : {}),
-            },
-          ]),
+        submitCart(
+          () =>
+            addCartLines([
+              {
+                merchandiseId: variant.id,
+                quantity,
+                ...(selectedPlanId ? { sellingPlanId: selectedPlanId } : {}),
+              },
+            ]),
+          target,
         );
       }
     } else {
       // `0` removes the line.
       const lineId = activeLine.id;
-      submitCart(() => setCartLineQuantity(lineId, target));
+      submitCart(() => setCartLineQuantity(lineId, target), target);
     }
     setPendingDelta(0);
   };
@@ -653,10 +691,15 @@ function QuantityUpdateButtons({
   // If a flush was deferred because a change was in flight, retry once it
   // settles.
   useEffect(() => {
-    if (!inFlight && pendingDelta !== 0 && !debounceRef.current) {
+    if (
+      !inFlight &&
+      submittedQuantity === null &&
+      pendingDelta !== 0 &&
+      !debounceRef.current
+    ) {
       flushRef.current?.();
     }
-  }, [inFlight, pendingDelta]);
+  }, [inFlight, pendingDelta, submittedQuantity]);
 
   const [inputValue, setInputValue] = useState(String(displayQuantity));
 
@@ -713,7 +756,9 @@ function QuantityUpdateButtons({
 
   function handleDecrement() {
     markRecalculating(productId);
-    setPendingDelta((d) => Math.max(-serverQuantity, d - increment));
+    setPendingDelta((d) =>
+      Math.max(-(submittedQuantity ?? serverQuantity), d - increment),
+    );
     scheduleFlush();
   }
 
@@ -729,7 +774,7 @@ function QuantityUpdateButtons({
     }
     setPendingDelta(0);
     const lineId = activeLine.id;
-    submitCart(() => setCartLineQuantity(lineId, 0));
+    submitCart(() => setCartLineQuantity(lineId, 0), 0);
   }
 
   const showTrashButton = Boolean(activeLine) && displayQuantity > 0;
