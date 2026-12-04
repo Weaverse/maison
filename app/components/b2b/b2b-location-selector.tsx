@@ -16,19 +16,35 @@ export function B2BLocationSelector() {
   const { company, modalOpen, setModalOpen, companyLocationId } =
     useB2BLocation();
   const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // The location changes the buyer's prices everywhere, so the page reloads
-  // once the cart and the session carry it, as it did before.
+  // once the cart and the session carry it, as it did before. Shopify can
+  // refuse it for the cart (`userErrors`, answered with a 200): the session
+  // then keeps the previous location, so reloading would quietly show the
+  // old one. Say so instead.
   async function confirmLocation() {
     setConfirming(true);
+    setError(null);
     try {
-      await postCartEndpoint(CART_BUYER_IDENTITY_PATH, {
-        companyLocationId: selectedLocationId,
-      });
+      const { userErrors } = await postCartEndpoint<{
+        userErrors?: { message?: string }[];
+      }>(CART_BUYER_IDENTITY_PATH, { companyLocationId: selectedLocationId });
+      if (userErrors?.length) {
+        setError(
+          userErrors
+            .map((userError) => userError.message)
+            .filter(Boolean)
+            .join(" ") || t("b2b.locationNotSet"),
+        );
+        setConfirming(false);
+        return;
+      }
       setModalOpen(false);
       window.location.reload();
-    } catch (error) {
-      console.error("[b2b] company location could not be set:", error);
+    } catch (caught) {
+      console.error("[b2b] company location could not be set:", caught);
+      setError(t("b2b.locationNotSet"));
       setConfirming(false);
     }
   }
@@ -131,6 +147,12 @@ export function B2BLocationSelector() {
                   );
                 })}
               </div>
+
+              {error ? (
+                <p role="alert" className="text-sm text-red-700">
+                  {error}
+                </p>
+              ) : null}
 
               {/* Confirm Button */}
               <button

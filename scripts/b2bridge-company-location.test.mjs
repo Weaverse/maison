@@ -166,16 +166,22 @@ test("a buyer who is no company contact sends no location", async () => {
   assert.equal(body.market.countryCode, "CA");
 });
 
-test("cart pricing identity changes with company location in one country", () => {
-  const cart = (locationId) => ({
+test("the pricing identity is what the server cart and the cart store share", () => {
+  // An answer whose key differs from the cart store's is dropped, and the
+  // cart shows Shopify's price. The location and country are not in it: a
+  // cart store without them must still match the server's cart with them.
+  const withLocation = {
     buyerIdentity: {
       customer: { id: "gid://shopify/Customer/42" },
       countryCode: "CA",
-      purchasingCompany: { location: { id: locationId } },
+      purchasingCompany: { location: { id: L1 } },
     },
-  });
-  assert.notEqual(
-    cartPricingIdentity(cart(L1), "/api/b2b-cart-pricing"),
-    cartPricingIdentity(cart(L2), "/api/b2b-cart-pricing"),
+  };
+  const bare = {
+    buyerIdentity: { customer: { id: "gid://shopify/Customer/42" } },
+  };
+  assert.equal(
+    cartPricingIdentity(withLocation, "/api/b2b-cart-pricing"),
+    cartPricingIdentity(bare, "/api/b2b-cart-pricing"),
   );
 });

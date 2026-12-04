@@ -1,3 +1,4 @@
+import { useB2BLocation } from "~/components/b2b/b2b-location-provider";
 import { useTranslation } from "@weaverse/hydrogen/react-router";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
@@ -297,15 +298,38 @@ function B2BPricingRoot({ children }: { children: React.ReactNode }) {
   // somebody else's. Dropping it puts the gate back to `pending`, so nothing
   // is shown or checked out at the previous market's prices while the new
   // ones are being worked out.
+  // The company location prices the cart but is the session's, not the
+  // cart's, so it is not in the key; a change of it drops what is on screen
+  // and every cached answer, which belonged to the previous location.
+  // The location arrives after mount (`/b2blocations`); only a change from
+  // one known location to another is a different buyer context.
+  const { companyLocationId } = useB2BLocation();
+  const [locationGeneration, setLocationGeneration] = useState(0);
   const seenIdentity = useRef(identity);
+  const seenLocation = useRef(companyLocationId);
   useEffect(() => {
-    if (seenIdentity.current === identity) {
+    const locationChanged =
+      Boolean(seenLocation.current) &&
+      Boolean(companyLocationId) &&
+      seenLocation.current !== companyLocationId;
+    if (companyLocationId) {
+      seenLocation.current = companyLocationId;
+    }
+    if (seenIdentity.current === identity && !locationChanged) {
       return;
     }
     seenIdentity.current = identity;
+    if (locationChanged) {
+      priceCache.clear();
+      // A request still out was for the old location; do not wait on it.
+      inFlightKey = null;
+      // The key is unchanged, so only this makes the effect below ask again;
+      // its new load cancels any request still out for the old location.
+      setLocationGeneration((generation) => generation + 1);
+    }
     setState(null);
     setAnsweredKey(null);
-  }, [identity]);
+  }, [identity, companyLocationId]);
 
   const retries = useRef(0);
   /**
@@ -386,7 +410,7 @@ function B2BPricingRoot({ children }: { children: React.ReactNode }) {
       load.current(path);
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [key, settled, path]);
+  }, [key, settled, path, locationGeneration]);
 
   useEffect(() => {
     if (!fetcher.data) {

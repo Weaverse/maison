@@ -31,22 +31,28 @@ type CartKeySource = {
     purchasingCompany?: { location?: { id?: string | null } | null } | null;
   } | null;
   lines?: {
-    nodes?: ReadonlyArray<{
+    nodes?: readonly {
       merchandise?: { id?: string | null } | null;
       quantity: number;
-    }>;
+    }[];
   } | null;
 };
 
-/** The same buyer, locale and company location on both pricing paths. */
+/**
+ * The same buyer and locale on both pricing paths.
+ *
+ * Only fields the server's cart and the cart store always both carry: an
+ * answer whose key differs by any field is dropped, and the cart then shows
+ * Shopify's price (a Germany buyer saw the Canada market's CA$471 that way).
+ * The company location is not here: it is the session's, which the cart need
+ * not mirror; the provider starts over when it changes (`B2BPricingRoot`).
+ */
 export function cartPricingIdentity(
   cart: CartKeySource | null,
   path: string,
 ): string {
   const customerId = cart?.buyerIdentity?.customer?.id;
-  const countryCode = cart?.buyerIdentity?.countryCode ?? "";
-  const locationId = cart?.buyerIdentity?.purchasingCompany?.location?.id;
-  return `${path}|${customerId ? normId(customerId) : "guest"}|${countryCode}|${locationId ? normId(locationId) : ""}`;
+  return `${path}|${customerId ? normId(customerId) : "guest"}`;
 }
 
 /** Include every line quantity so a response cannot price a different cart. */

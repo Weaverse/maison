@@ -313,7 +313,8 @@
   "b2b": {
     "selectLocation": "Select company location",
     "selectLocationNote": "Select your location to shop with your company’s custom pricing, specific product availability, and authorized checkout settings.",
-    "companyLocation": "Company location:"
+    "companyLocation": "Company location:",
+    "locationNotSet": "This location could not be selected. Please try again."
   },
   "countdown": {
     "days": "Days",
