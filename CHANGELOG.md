@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Maison now runs on Hydrogen 2026.10 and @weaverse/hydrogen 6 ([#8](https://github.com/Weaverse/maison/issues/8)). Requires Node `^22.18.0 || ^24.11.0`.
+Maison now runs on Hydrogen 2026.10 (`@shopify/hydrogen` 2026.10.4) and `@weaverse/hydrogen` 6.6.1 ([#8](https://github.com/Weaverse/maison/issues/8)). Requires Node `^22.18.0 || ^24.11.0`.
 
 ### After you deploy
 
@@ -25,7 +25,7 @@ Maison now runs on Hydrogen 2026.10 and @weaverse/hydrogen 6 ([#8](https://githu
 - Changing country reloads the page in the new market.
 - An empty order note now clears the note.
 - A discount link (`/discount/CODE`) Shopify refuses answers with an error page instead of redirecting as if it had applied.
-- `/.well-known/ucp` serves the store's UCP profile, so AI shopping agents can discover the store.
+- `/.well-known/ucp` serves the store's UCP profile, and every page advertises it (`<link rel="ucp">` in the head and a `Link: </.well-known/ucp>; rel="ucp"` header), so AI shopping agents can discover the store.
 
 ### Accounts
 

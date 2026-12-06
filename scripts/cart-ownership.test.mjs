@@ -350,12 +350,16 @@ test("a withheld or released cart is taken off the request", () => {
   assert.equal(getCartId(stripped), null);
   assert.equal(stripped.headers.get("Cookie"), "_shopify_y=abc; theme=dark");
 
-  // The search parameter Hydrogen reads first is dropped too.
+  // The search parameter is dropped too. Hydrogen read it before the cookie
+  // until 2026.10.4, which reads the cookie only; dropping it still keeps any
+  // other reader of the URL off a cart the gate did not allow.
   const byParam = request(
     `/checkout?cartId=${encodeURIComponent("gid://shopify/Cart/other")}`,
   );
-  assert.equal(getCartId(byParam), "gid://shopify/Cart/other");
-  assert.equal(getCartId(requestWithCartId(byParam, undefined)), null);
+  assert.equal(getCartId(byParam), null);
+  const strippedParam = requestWithCartId(byParam, undefined);
+  assert.equal(new URL(strippedParam.url).searchParams.has("cartId"), false);
+  assert.equal(getCartId(strippedParam), null);
 
   // An adopted cart that changed id replaces the old one.
   const adopted = requestWithCartId(withCookie, "gid://shopify/Cart/c2-token");
@@ -394,7 +398,8 @@ test("the cart cookie a response writes is read the way the browser would", () =
 
 test("a ?cartId= link cannot cost the shopper their cart", () => {
   // The shopper holds cart c1, recorded as theirs. A link points at another
-  // cart. Hydrogen's `getCartId()` would read the link's cart first.
+  // cart. Hydrogen's `getCartId()` read the link's cart first until 2026.10.4;
+  // it now reads the cookie only, and the gate judges the cookie either way.
   const marker = {
     cartId: "gid://shopify/Cart/c1-token",
     customerSubject: null,
@@ -403,7 +408,7 @@ test("a ?cartId= link cannot cost the shopper their cart", () => {
     `/products/snowboard?cartId=${encodeURIComponent("gid://shopify/Cart/other")}`,
     { cookie: "cart=c1-token" },
   );
-  assert.equal(getCartId(linked), "gid://shopify/Cart/other");
+  assert.equal(getCartId(linked), "gid://shopify/Cart/c1-token");
 
   // Ownership is judged on the cookie, so the cart is kept, not reset.
   const cartId = cookieCartId(linked);

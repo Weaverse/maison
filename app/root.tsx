@@ -150,6 +150,9 @@ function RootLayout({ children }: { children: React.ReactNode }) {
           />
         ) : null}
         <link rel="stylesheet" href={styles} />
+        {/* The UCP profile, for AI shopping agents; also sent as a `Link`
+            header on every page. Served by `app/.server/ucp-profile.ts`. */}
+        <link rel="ucp" href="/.well-known/ucp" />
         <Meta />
         <Links />
         <GlobalStyle />

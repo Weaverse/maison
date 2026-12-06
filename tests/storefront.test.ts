@@ -99,4 +99,15 @@ test.describe("Server routes", () => {
     const profile = await response.json();
     expect(profile.ucp?.version).toBe("2026-08-25");
   });
+
+  test("pages advertise the UCP profile in the head and a Link header", async ({
+    page,
+  }) => {
+    const response = await page.goto("/", { waitUntil: "domcontentloaded" });
+    expect(response?.headers().link).toContain('</.well-known/ucp>; rel="ucp"');
+    await expect(page.locator('head link[rel="ucp"]')).toHaveAttribute(
+      "href",
+      "/.well-known/ucp",
+    );
+  });
 });
