@@ -116,7 +116,11 @@ export function CartSummary({
     enableGiftCard,
   ].filter(Boolean).length;
 
-  const { state: b2bState } = useB2BPricing();
+  const {
+    state: b2bState,
+    awaitingB2BPrices: b2bAwaiting,
+    stale: b2bStale,
+  } = useB2BPricing();
   const { total: discountTotal, lineLevel } = getCartDiscounts(cart);
   // `cost.subtotalAmount` is already net of line-level discounts, so a code
   // scoped to specific products would otherwise be subtracted twice. Adding
@@ -124,8 +128,11 @@ export function CartSummary({
   // Subtotal - Discount = Total for cart-level and line-level codes alike.
   const subtotalValue = Number(cost?.subtotalAmount?.amount || 0) + lineLevel;
   const totalValue = Number(cost?.totalAmount?.amount || 0);
-  const shopifySubtotal = cost?.subtotalAmount
+  const shopifySubtotal = cost?.subtotalAmount?.currencyCode
     ? { ...cost.subtotalAmount, amount: String(subtotalValue) }
+    : null;
+  const shopifyTotal = cost?.totalAmount?.currencyCode
+    ? cost.totalAmount
     : null;
 
   // When B2Bridge prices the cart it owns every money figure in this summary.
@@ -153,8 +160,7 @@ export function CartSummary({
   const b2bSilent = b2bState?.status === "unavailable";
   const noMoneyLabel = b2bSilent ? "\u2014" : "-";
   const subtotalMoney = b2bMoney ?? (b2bSilent ? null : shopifySubtotal);
-  const totalMoney =
-    b2bMoney ?? (b2bSilent ? null : (cost?.totalAmount ?? null));
+  const totalMoney = b2bMoney ?? (b2bSilent ? null : shopifyTotal);
   // Comparing a B2B subtotal against a Shopify total would strike through a
   // price that was never offered.
   const hasDiscount =
@@ -162,7 +168,10 @@ export function CartSummary({
 
   // Any change in flight — a line, a discount code, a gift card — leaves the
   // totals unconfirmed until Shopify answers.
-  const isCartUpdating = cartMutating || removingGiftCard !== null;
+  // Also before B2Bridge's first answer: Shopify's subtotal is in the page's
+  // market, not the buyer's (`awaitingB2BPrices`).
+  const isCartUpdating =
+    cartMutating || removingGiftCard !== null || b2bAwaiting || b2bStale;
 
   // Both chip groups in one place so the drawer can show them above the
   // subtotal, as the design has them, while the cart page keeps them below.

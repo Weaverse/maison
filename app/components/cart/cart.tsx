@@ -541,7 +541,9 @@ function CartLineItem({
   className?: string;
 }) {
   const mutating = useCartMutating();
+  const { awaitingB2BPrices, stale, state: b2bState } = useB2BPricing();
   const lineId = line?.id ?? "";
+  const b2bPrice = useB2BLinePrice(lineId);
   if (!lineId) {
     return null;
   }
@@ -550,8 +552,16 @@ function CartLineItem({
 
   // A newly added line can carry product details before Shopify confirms it.
   // Quantity changes to an existing line keep its product details visible;
-  // only the price and saving wait for B2Bridge to reprice them.
-  if (isOptimisticLine(line) || addingNew) {
+  // only the price and saving wait for B2Bridge to reprice them. Before the
+  // the cart's first pricing answer, a line stays whole-line pending
+  // through both waits (Shopify's add, then B2Bridge's decision) instead of
+  // showing a second, price-only placeholder in between.
+  if (
+    isOptimisticLine(line) ||
+    addingNew ||
+    awaitingB2BPrices ||
+    (stale && b2bState?.status === "priced" && !b2bPrice)
+  ) {
     return <CartLinePending layout={layout} className={className} />;
   }
 
@@ -943,8 +953,8 @@ function CartLineSaving({ line }: { line: CartLine }) {
   const { saleBadgeColor } = useThemeSettings();
   const b2bPrice = useB2BLinePrice(line.id);
   const { state } = useB2BPricing();
-  // This line's own product, so moving one product does not set every line in
-  // the cart spinning — but every line of that product does.
+  // Quantity edits mark this product; adding a new product marks all existing
+  // lines because an order-wide tier may change their savings.
   const stale = useProductRecalculating(line.merchandise?.product?.id ?? null);
 
   // The amount taken off is exactly what a quantity change moves, so it holds

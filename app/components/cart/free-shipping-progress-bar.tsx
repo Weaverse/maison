@@ -5,7 +5,9 @@ import {
 } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { useB2BPricing } from "~/components/cart/b2b-cart-pricing";
+import { useCartMutating } from "~/components/cart/cart-store";
 import { Money } from "~/components/money";
+import { Skeleton } from "~/components/skeleton";
 
 interface FreeShippingProgressBarProps {
   /** The cart store's `cost`; only the subtotal is read. */
@@ -23,13 +25,33 @@ export function FreeShippingProgressBar({
   // Free shipping is decided at checkout on what the buyer actually pays, so
   // measuring progress against Shopify's prices would congratulate a wholesale
   // buyer on a threshold their order has not reached.
-  const { state: b2bState } = useB2BPricing();
+  const { state: b2bState, awaitingB2BPrices, stale } = useB2BPricing();
+  const cartMutating = useCartMutating();
 
   if (!(enableFreeShippingProgressBar && freeShippingThreshold)) {
     return null;
   }
 
+  if (b2bState?.status === "unavailable") {
+    return null;
+  }
+
   const priced = b2bState?.status === "priced" ? b2bState : null;
+  if (
+    cartMutating ||
+    awaitingB2BPrices ||
+    stale ||
+    !b2bState ||
+    (!priced && !cost?.subtotalAmount?.currencyCode)
+  ) {
+    return (
+      <div className={clsx("space-y-2", className)}>
+        <Skeleton className="h-1 w-full rounded" />
+        <Skeleton className="h-4 w-2/3 rounded" />
+      </div>
+    );
+  }
+
   const subtotalAmount = priced
     ? priced.subtotal
     : Number(cost?.subtotalAmount?.amount || 0);

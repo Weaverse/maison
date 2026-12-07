@@ -141,6 +141,17 @@ function updatePendingCartAdds(next: PendingCartAdd[]) {
   }
 }
 
+/** Show an add in the drawer from the click, before a debounced cart request. */
+export function beginPendingCartAdd(lines: CartLineAddition[]) {
+  const pendingAdd = { lines };
+  updatePendingCartAdds([...pendingCartAdds, pendingAdd]);
+  return function finishPendingCartAdd() {
+    updatePendingCartAdds(
+      pendingCartAdds.filter((entry) => entry !== pendingAdd),
+    );
+  };
+}
+
 /** Add requests can be pending before Hydrogen has a line to project. */
 export function usePendingCartAdds() {
   return useSyncExternalStore(
@@ -164,14 +175,11 @@ export async function addCartLines(lines: CartLineAddition[]) {
   if (!updateCart || updateCart.isDefault?.()) {
     throw new Error("The cart is not ready yet");
   }
-  const pendingAdd = { lines };
-  updatePendingCartAdds([...pendingCartAdds, pendingAdd]);
+  const finishPendingAdd = beginPendingCartAdd(lines);
   try {
     return await updateCart({ lines });
   } finally {
-    updatePendingCartAdds(
-      pendingCartAdds.filter((entry) => entry !== pendingAdd),
-    );
+    finishPendingAdd();
   }
 }
 

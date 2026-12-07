@@ -6,6 +6,7 @@ import {
   type CartData,
   useCartData,
   useCartMutating,
+  usePendingCartAdds,
   useSettledCart,
 } from "~/components/cart/cart-store";
 import { useSelectedLocale } from "~/hooks/use-locale";
@@ -79,6 +80,10 @@ const CACHE_TTL_MS = 30_000;
  * never reaches the cart does not leave one standing.
  */
 const MARK_GRACE_MS = 800;
+/** Recover the UI if Shopify never confirms a submitted cart change. */
+const SUBMISSION_GRACE_MS = 10_000;
+/** A cancelled or rejected add must not leave every cart price loading. */
+const ADD_INTENT_GRACE_MS = 3_000;
 
 interface B2BPricingValue {
   /** `null` until the first response. */
@@ -93,12 +98,17 @@ interface B2BPricingValue {
    */
   stale: boolean;
   /**
+   * The cart has lines but B2Bridge has not decided who prices them yet.
+   * The company location can arrive after the drawer opens, so Shopify's
+   * currency must stay hidden until the answer confirms it is applicable.
+   */
+  awaitingB2BPrices: boolean;
+  /**
    * Bare product ids whose prices are being worked out.
    *
-   * Per product rather than one flag for the cart, so a `+` on one product
-   * does not set the whole cart spinning — and per product rather than per
-   * variant, because a tier is reached on a product's combined quantity, so
-   * moving one variant moves the prices of all of its siblings.
+   * Quantity edits mark the affected product and its variants. Adding a new
+   * line marks every product already in the cart because an order-wide tier
+   * may change all of their prices.
    */
   recalculating: Set<string>;
   /**
@@ -115,6 +125,8 @@ interface B2BPricingValue {
   markRecalculating: (productId: string | null) => void;
   /** The stepper has sent its debounced cart mutation. */
   markSubmitted: (productId: string | null) => void;
+  /** Shopify has answered that mutation, so its settled cart can be priced. */
+  markConfirmed: (productId: string | null) => void;
   /**
    * Variant and product ids → the name to show in a limit message.
    *
@@ -147,12 +159,16 @@ const B2BPricingContext = createContext<B2BPricingValue>({
   state: null,
   loading: false,
   stale: false,
+  awaitingB2BPrices: false,
   recalculating: EMPTY_SET,
   markRecalculating: () => {
     /* no provider, nothing to mark */
   },
   markSubmitted: () => {
     /* no provider, nothing to submit */
+  },
+  markConfirmed: () => {
+    /* no provider, nothing to confirm */
   },
   names: {},
   lineVariants: EMPTY_LINE_VARIANTS,
@@ -255,6 +271,8 @@ function pricedVariantProducts(
  */
 const priceCache = new Map<string, { state: CartPricingState; at: number }>();
 let inFlightKey: string | null = null;
+/** Whether B2Bridge has priced a cart in this tab (`expectsB2BPrices`). */
+let pricedInThisTab = false;
 
 const B2BPricingPresent = createContext(false);
 
@@ -282,6 +300,8 @@ function B2BPricingRoot({ children }: { children: React.ReactNode }) {
   // `optimisticCart` includes the changes still in flight.
   const cart = useSettledCart();
   const optimisticCart = useCartData();
+  let pendingAdds = usePendingCartAdds();
+  let adding = pendingAdds.length > 0;
   const fetcher = useFetcher<CartPricingResponse>({ key: "b2b-cart-pricing" });
   const path = usePrefixPathWithLocale("/api/b2b-cart-pricing");
   const [state, setState] = useState<CartPricingState | null>(null);
@@ -303,7 +323,10 @@ function B2BPricingRoot({ children }: { children: React.ReactNode }) {
   // and every cached answer, which belonged to the previous location.
   // The location arrives after mount (`/b2blocations`); only a change from
   // one known location to another is a different buyer context.
-  const { companyLocationId } = useB2BLocation();
+  const { company, companyLocationId } = useB2BLocation();
+  // A company contact, or a buyer this tab has already had B2B prices for (a
+  // customer-group buyer has no company).
+  const expectsB2BPrices = Boolean(company) || pricedInThisTab;
   const [locationGeneration, setLocationGeneration] = useState(0);
   const seenIdentity = useRef(identity);
   const seenLocation = useRef(companyLocationId);
@@ -341,6 +364,13 @@ function B2BPricingRoot({ children }: { children: React.ReactNode }) {
    */
   let [marked, setMarked] = useState<Set<string>>(EMPTY_SET);
   let [localEdits, setLocalEdits] = useState<Set<string>>(EMPTY_SET);
+  let [submissions, setSubmissions] = useState<Map<string, number>>(new Map());
+  let [addStartKey, setAddStartKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (adding) {
+      setAddStartKey((current) => current ?? key);
+    }
+  }, [adding, key]);
   let sawWorkAfterMark = useRef(false);
   function markRecalculating(productId: string | null) {
     if (!productId) {
@@ -362,9 +392,31 @@ function B2BPricingRoot({ children }: { children: React.ReactNode }) {
     }
     let id = normId(productId);
     sawWorkAfterMark.current = false;
+    setSubmissions((current) => {
+      let next = new Map(current);
+      next.set(id, (next.get(id) ?? 0) + 1);
+      return next;
+    });
     setLocalEdits((current) => {
       let next = new Set(current);
       next.delete(id);
+      return next;
+    });
+  }
+  function markConfirmed(productId: string | null) {
+    if (!productId) {
+      return;
+    }
+    let id = normId(productId);
+    sawWorkAfterMark.current = true;
+    setSubmissions((current) => {
+      let next = new Map(current);
+      let remaining = (next.get(id) ?? 0) - 1;
+      if (remaining > 0) {
+        next.set(id, remaining);
+      } else {
+        next.delete(id);
+      }
       return next;
     });
   }
@@ -427,6 +479,7 @@ function B2BPricingRoot({ children }: { children: React.ReactNode }) {
     // back to that quantity, and then it costs nothing.
     if (shouldCache(fetcher.data)) {
       priceCache.set(answered, { state: fetcher.data, at: Date.now() });
+      pricedInThisTab = true;
     }
     if (!isAnswerCurrent(answered, currentKey.current)) {
       return;
@@ -483,13 +536,25 @@ function B2BPricingRoot({ children }: { children: React.ReactNode }) {
     ...cartVariantProducts(optimisticCart),
   ]);
 
-  const outOfDate = Boolean(key) && (!settled || key !== answeredKey);
+  // An empty confirmed cart has no key. Its first optimistic add still needs
+  // to hold all monetary UI until Shopify confirms the line and B2Bridge has
+  // decided which currency applies.
+  const outOfDate = Boolean(optimisticKey) && (!settled || key !== answeredKey);
   const changed = changedVariants(answeredKey, optimisticKey);
   let derivedProducts = (() => {
-    // Nothing priced yet: the buyer is looking at Shopify's prices, not at
-    // stale B2B ones, so there is nothing to announce.
-    if (!outOfDate || state?.status !== "priced") {
+    if (!outOfDate) {
       return EMPTY_SET;
+    }
+    // Nothing priced yet. For a guest the prices on screen are Shopify's and
+    // final, so there is nothing to announce. For a B2B buyer they are
+    // Shopify's in the page's market (CA$ for a Vietnam location on the
+    // unprefixed page), shown for the second before B2Bridge's first answer:
+    // a cart that went from empty to one line flashed that figure, then the
+    // right one. Hold every product in the cart until the answer lands.
+    if (state?.status !== "priced") {
+      return expectsB2BPrices
+        ? new Set(cartVariantProducts(optimisticCart).values())
+        : EMPTY_SET;
     }
     // Out of date, but with no answer to compare against there is no way to
     // say which product moved — a provider mounted mid-session, such as the
@@ -501,9 +566,17 @@ function B2BPricingRoot({ children }: { children: React.ReactNode }) {
     }
     return changedProducts(changed, variantProducts);
   })();
-  // What the cart says, plus what the buyer has just done to it.
-  let pendingProducts =
-    marked.size === 0
+  // A new line can change an order-wide tier, so every existing line waits
+  // from the add click through the answer for the new cart. The intent may
+  // briefly disappear between Shopify's confirmation and B2Bridge's answer;
+  // `addStartKey` bridges that interval.
+  let addRepricing = adding || addStartKey !== null;
+  // The products the buyer just pressed are always in: in an empty cart
+  // `variantProducts` holds nothing yet, and the first add showed no loading
+  // at all for its first second.
+  let pendingProducts = addRepricing
+    ? new Set([...variantProducts.values(), ...derivedProducts, ...marked])
+    : marked.size === 0
       ? derivedProducts
       : new Set([...derivedProducts, ...marked]);
 
@@ -518,10 +591,27 @@ function B2BPricingRoot({ children }: { children: React.ReactNode }) {
   // pricing request. Only when both are quiet does the answer decide, and the
   // timer is the cap for the case where nothing ever confirms the figures — a
   // `+` and a `-` that cancel out before either reaches the cart, or a pricing
-  // request that will not answer.
+  // request that will not answer. A submitted change cannot use the short
+  // grace period: Standard Actions can briefly report an idle cart before
+  // its confirmed line arrives, while the old B2Bridge answer still matches
+  // the old cart key. Releasing the mark then shows a zero line total and
+  // starts a second loading phase when the new cart arrives.
   let cartMutating = useCartMutating();
   let pricingLoading = fetcher.state !== "idle";
   let answerIsCurrent = Boolean(key) && !outOfDate;
+  useEffect(() => {
+    if (addStartKey === null || adding || cartMutating || pricingLoading) {
+      return;
+    }
+    if (key !== addStartKey) {
+      if (answerIsCurrent) {
+        setAddStartKey(null);
+      }
+      return;
+    }
+    let timer = setTimeout(() => setAddStartKey(null), ADD_INTENT_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [addStartKey, adding, cartMutating, pricingLoading, key, answerIsCurrent]);
   useEffect(() => {
     if (marked.size === 0) {
       return;
@@ -530,18 +620,34 @@ function B2BPricingRoot({ children }: { children: React.ReactNode }) {
       sawWorkAfterMark.current = true;
       return;
     }
-    if (localEdits.size === 0 && sawWorkAfterMark.current && answerIsCurrent) {
+    if (
+      localEdits.size === 0 &&
+      submissions.size === 0 &&
+      sawWorkAfterMark.current &&
+      answerIsCurrent
+    ) {
       sawWorkAfterMark.current = false;
       setMarked(EMPTY_SET);
       return;
     }
-    let timer = setTimeout(() => {
-      sawWorkAfterMark.current = false;
-      setLocalEdits(EMPTY_SET);
-      setMarked(EMPTY_SET);
-    }, MARK_GRACE_MS);
+    let timer = setTimeout(
+      () => {
+        sawWorkAfterMark.current = false;
+        setLocalEdits(EMPTY_SET);
+        setSubmissions(new Map());
+        setMarked(EMPTY_SET);
+      },
+      submissions.size > 0 ? SUBMISSION_GRACE_MS : MARK_GRACE_MS,
+    );
     return () => clearTimeout(timer);
-  }, [marked, localEdits, answerIsCurrent, cartMutating, pricingLoading]);
+  }, [
+    marked,
+    localEdits,
+    submissions,
+    answerIsCurrent,
+    cartMutating,
+    pricingLoading,
+  ]);
 
   return (
     <B2BPricingPresent.Provider value={true}>
@@ -552,10 +658,13 @@ function B2BPricingRoot({ children }: { children: React.ReactNode }) {
           // `!settled` is what makes this true the moment a stepper is
           // clicked. Waiting for the server cart to come back first leaves a
           // beat of silence after the click that reads as nothing happening.
-          stale: outOfDate,
+          stale: outOfDate || addRepricing,
+          awaitingB2BPrices:
+            (outOfDate || addRepricing) && state?.status !== "priced",
           recalculating: pendingProducts,
           markRecalculating,
           markSubmitted,
+          markConfirmed,
           names: cartNames(cart),
           // Both carts, optimistic last: the lines on screen come from the
           // optimistic cart, so its ids are the ones looked up, while the
@@ -645,13 +754,13 @@ export interface CheckoutGate {
 
 /** Whether the buyer may proceed to checkout, and why not. */
 export function useCheckoutGate(): CheckoutGate {
-  const { state } = useB2BPricing();
+  const { state, stale } = useB2BPricing();
   // No answer yet — the first render, the 250ms debounce, the request itself.
   // A wholesale buyer and a retail one look identical here, and the fallthrough
   // below treats that as "not a B2B cart", which put Shopify's checkout link on
   // screen at retail prices before pricing had been asked for. Shut until the
   // server says positively that B2Bridge does not price this cart.
-  if (!state) {
+  if (!state || stale) {
     return { blocked: true, reason: "pending" };
   }
   if (state?.status === "unavailable") {

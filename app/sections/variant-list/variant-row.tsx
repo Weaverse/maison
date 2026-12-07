@@ -22,6 +22,7 @@ import {
 } from "~/components/cart/b2b-cart-pricing";
 import {
   addCartLines,
+  beginPendingCartAdd,
   isOptimisticLine,
   setCartLineQuantity,
   useCartData,
@@ -549,7 +550,7 @@ function QuantityUpdateButtons({
   // that lands is the final one — the tier a quantity has just crossed
   // included, so a number on screen is never one the buyer will not be
   // charged.
-  let { markRecalculating, markSubmitted } = useB2BPricing();
+  let { markRecalculating, markSubmitted, markConfirmed } = useB2BPricing();
   // The store's cart already includes changes Shopify has not confirmed.
   const cart = useCartData();
   const confirmedCart = useSettledCart();
@@ -597,23 +598,47 @@ function QuantityUpdateButtons({
    */
   let [removing, setRemoving] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingAddIntentRef = useRef<(() => void) | null>(null);
 
   const displayQuantity = Math.max(
     0,
     (submittedQuantity ?? serverQuantity) + pendingDelta,
   );
 
+  function markPendingAddIntent() {
+    if (activeLine || pendingAddIntentRef.current) {
+      return;
+    }
+    pendingAddIntentRef.current = beginPendingCartAdd([
+      {
+        merchandiseId: variant.id,
+        quantity: 1,
+        ...(selectedPlanId ? { sellingPlanId: selectedPlanId } : {}),
+      },
+    ]);
+  }
+
+  function clearPendingAddIntent() {
+    pendingAddIntentRef.current?.();
+    pendingAddIntentRef.current = null;
+  }
+
   function submitCart(change: () => Promise<unknown>, target: number) {
     markSubmitted(productId);
     submittedCartRef.current = confirmedCart;
     setSubmittedQuantity(target);
     setInFlight(true);
-    change()
+    const request = change();
+    // `addCartLines` has registered the actual pending add synchronously.
+    // Hand the placeholder over without an empty-cart frame between them.
+    clearPendingAddIntent();
+    request
       .catch((error) => {
         // A refusal shows as the store's line error and rolls back on its own;
         // this catches the runtime not being ready.
         console.error("[variant-list] cart change failed:", error);
         setSubmittedQuantity(null);
+        markConfirmed(productId);
       })
       .finally(() => setInFlight(false));
   }
@@ -631,8 +656,16 @@ function QuantityUpdateButtons({
         confirmedCart !== submittedCartRef.current)
     ) {
       setSubmittedQuantity(null);
+      markConfirmed(productId);
     }
-  }, [confirmedCart, confirmedQuantity, inFlight, submittedQuantity]);
+  }, [
+    confirmedCart,
+    confirmedQuantity,
+    inFlight,
+    submittedQuantity,
+    markConfirmed,
+    productId,
+  ]);
 
   // Latest-closure ref: reassigned every render so deferred callers (debounce
   // timer, retry effect) always invoke a flush bound to the freshest state.
@@ -643,6 +676,7 @@ function QuantityUpdateButtons({
       debounceRef.current = null;
     }
     if (pendingDelta === 0) {
+      clearPendingAddIntent();
       return;
     }
     if (inFlight || submittedQuantity !== null) {
@@ -724,6 +758,11 @@ function QuantityUpdateButtons({
 
     if (newQuantity !== displayQuantity) {
       markRecalculating(productId);
+      if (newQuantity > 0 && !activeLine) {
+        markPendingAddIntent();
+      } else if (newQuantity === 0) {
+        clearPendingAddIntent();
+      }
       setPendingDelta(newQuantity - serverQuantity);
       scheduleFlush();
     }
@@ -749,17 +788,24 @@ function QuantityUpdateButtons({
       if (debounceRef.current) {
         clearTimeout(debounceRef.current);
       }
+      pendingAddIntentRef.current?.();
     };
   }, []);
 
   function handleIncrement() {
     markRecalculating(productId);
+    if (displayQuantity === 0) {
+      markPendingAddIntent();
+    }
     setPendingDelta((d) => d + increment);
     scheduleFlush();
   }
 
   function handleDecrement() {
     markRecalculating(productId);
+    if (displayQuantity <= increment) {
+      clearPendingAddIntent();
+    }
     setPendingDelta((d) =>
       Math.max(-(submittedQuantity ?? serverQuantity), d - increment),
     );
@@ -771,6 +817,7 @@ function QuantityUpdateButtons({
       return;
     }
     markRecalculating(productId);
+    clearPendingAddIntent();
     setRemoving(true);
     if (debounceRef.current) {
       clearTimeout(debounceRef.current);
