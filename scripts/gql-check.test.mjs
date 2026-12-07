@@ -106,3 +106,27 @@ test("errors fail", () => {
 test("a clean run with nothing allowed passes without a summary", () => {
   assert.deepEqual(evaluateGqlCheck("", []), []);
 });
+
+test("coloured output, as GitHub Actions prints it, reads the same", () => {
+  // Captured from CI on PR #28: a reset code before the second file name.
+  const ciOutput = [
+    "app/graphql/queries.ts",
+    "  144:7\twarn\tThe field Localization.market is deprecated.",
+    "",
+    "\u001b[0;27mapp/graphql/company-location-market-query.account.ts",
+    "  8:7\twarn\tThe field CompanyLocation.market is deprecated.",
+    "",
+    "\u001b[0;27m⚠ 2 problems (0 errors, 2 warnings)",
+  ].join("\n");
+  const allowed = [
+    {
+      file: "app/graphql/queries.ts",
+      message: "The field Localization.market is deprecated.",
+    },
+    {
+      file: "app/graphql/company-location-market-query.account.ts",
+      message: "The field CompanyLocation.market is deprecated.",
+    },
+  ];
+  assert.deepEqual(evaluateGqlCheck(ciOutput, allowed), []);
+});

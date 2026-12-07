@@ -32,6 +32,8 @@ export const ALLOWED_WARNINGS = [
 ];
 
 const SUMMARY = /(\d+) problems? \((\d+) errors?, (\d+) warnings?\)/;
+// oxlint-disable-next-line no-control-regex -- matching terminal escapes is the point
+const ANSI_ESCAPE = /\u001b\[[0-9;]*[A-Za-z]/g;
 
 /**
  * Decides a `hydrogen gql check` run from its output. Returns the reasons it
@@ -44,7 +46,14 @@ const SUMMARY = /(\d+) problems? \((\d+) errors?, (\d+) warnings?\)/;
  * and its counts must match the lines read, so a change in the output format
  * cannot pass as a clean run.
  */
-export function evaluateGqlCheck(output, allowedWarnings = ALLOWED_WARNINGS) {
+export function evaluateGqlCheck(
+  rawOutput,
+  allowedWarnings = ALLOWED_WARNINGS,
+) {
+  // On GitHub Actions the reporter colours its output, and a reset code lands
+  // in front of every file name after the first (`\x1b[0;27mapp/...`), which
+  // then matched no allowed warning: the check failed in CI and passed locally.
+  const output = rawOutput.replace(ANSI_ESCAPE, "");
   const diagnostics = [];
   let file;
   for (const line of output.split("\n")) {
@@ -103,6 +112,7 @@ export function evaluateGqlCheck(output, allowedWarnings = ALLOWED_WARNINGS) {
 function main() {
   const result = spawnSync("npx", ["hydrogen", "gql", "check"], {
     encoding: "utf8",
+    env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0" },
     shell: process.platform === "win32",
   });
   const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
