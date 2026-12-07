@@ -15,6 +15,12 @@ test("a native cart form post only redirects within the store", () => {
     "/\r/evil.example",
     "/\t\\evil.example",
     "\t//evil.example",
+    // Normalized into `//evil.example`, which a second parse reads as
+    // another host (re-review of PR #28).
+    "/a/..//evil.example",
+    "/.//evil.example",
+    "/a/%2e%2e//evil.example",
+    "/a/../\\evil.example",
     "https://evil.example",
     "javascript:alert(1)",
     "cart",
@@ -31,4 +37,22 @@ test("a kept redirect is the normalized same-origin path", () => {
   // Dot segments resolve within the store, never out of it.
   assert.equal(safeRedirectPath("/a/../cart", "/"), "/cart");
   assert.equal(safeRedirectPath("/../../cart", "/"), "/cart");
+});
+
+test("every kept redirect stays on the store when parsed again", () => {
+  for (const value of [
+    "/vi-vn/cart",
+    "/a/../cart",
+    "/a/..//evil.example",
+    "/.//evil.example",
+    "/a/%2e%2e//evil.example",
+  ]) {
+    const kept = safeRedirectPath(value, "/cart");
+    assert.equal(
+      new URL(kept, "https://shop.example").origin,
+      "https://shop.example",
+      value,
+    );
+    assert.ok(!kept.startsWith("//"), value);
+  }
 });

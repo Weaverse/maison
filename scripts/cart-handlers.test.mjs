@@ -615,6 +615,9 @@ test("the buyer-identity form never redirects off the store", async () => {
     ["/\r/attacker.example", null],
     ["//attacker.example", null],
     ["/\\attacker.example", null],
+    ["/a/..//attacker.example", null],
+    ["/.//attacker.example", null],
+    ["/a/%2e%2e//attacker.example", null],
     ["/products/a?x=1", "/products/a?x=1"],
   ]) {
     const body = new FormData();

@@ -44,7 +44,8 @@ const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F]/;
  * a check of the second character and resolved to `https://evil.example/`.
  * Control characters are refused outright, the value is resolved against a
  * placeholder origin, and only a result on that origin is kept, returned as
- * its normalized path, query and hash.
+ * its normalized path, query and hash, and only when that path, parsed again,
+ * stays on the origin too.
  */
 export function safeRedirectPath(
   value: FormDataEntryValue | null | undefined,
@@ -66,7 +67,18 @@ export function safeRedirectPath(
   if (resolved.origin !== REDIRECT_BASE) {
     return fallback;
   }
-  return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  const path = `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  // What is returned is parsed again (by Hydrogen, against the request's
+  // origin), so it is the value that has to stay on the store, not only the
+  // input: dot segments normalize `/a/..//evil.example` to `//evil.example`,
+  // which a second parse reads as another host.
+  if (
+    path.startsWith("//") ||
+    new URL(path, REDIRECT_BASE).origin !== REDIRECT_BASE
+  ) {
+    return fallback;
+  }
+  return path;
 }
 
 type CartUserErrorLike = {
