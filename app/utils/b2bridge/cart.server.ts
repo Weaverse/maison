@@ -1,6 +1,7 @@
+import type { CountryCode } from "@shopify/hydrogen/storefront-api-types";
 import type { LoaderFunctionArgs } from "react-router";
 import { CUSTOMER_LOCATIONS_QUERY } from "~/graphql/customer-locations-query.account";
-import { MARKET_QUERY } from "~/graphql/queries";
+import { COUNTRY_LOCALIZATION_QUERY, MARKET_QUERY } from "~/graphql/queries";
 import { withCartMutationLock, writeCartAttributes } from "./cart-state.server";
 import { companyLocationIds, effectiveCompanyLocationId } from "./buyer";
 import { customerIdFromGid, devCustomerIdOverride } from "./client.server";
@@ -28,7 +29,7 @@ import type {
   HeadlessRequest,
 } from "./types";
 
-import { CACHE_LONG } from "~/utils/cache";
+import { Cache } from "@shopify/hydrogen";
 import { loadCompanyLocationMarket } from "~/utils/b2bridge/company-market.server";
 import { unwrapStorefront } from "~/utils/storefront";
 /**
@@ -120,6 +121,14 @@ async function resolveBuyerId(context: Context): Promise<BuyerLookup> {
 }
 
 /**
+ * Which market a country is in changes with the Shopify Markets settings, and
+ * an hours-long cache kept a country moved back into a market priced as its
+ * old backup region (Vietnam as Canada, in CAD) long after the change. Ten
+ * seconds, as `loadStoreLocalization` does.
+ */
+const MARKET_CACHE = Cache({ maxAge: 10, staleWhileRevalidate: 0 });
+
+/**
  * The market the buyer is shopping in.
  *
  * Returns `null` when it cannot be resolved, and the caller then refuses to
@@ -134,18 +143,32 @@ export async function loadMarket(
 ): Promise<{ id: string; countryCode: string } | null> {
   try {
     if (companyLocationId) {
-      // Never price a selected company location using the page's locale. It
-      // may be in another country, and a failed location lookup is not proof
-      // that the page locale is the buyer's market.
-      return await loadCompanyLocationMarket(
+      // Shopify can resolve the location's shipping country to a backup
+      // localization country. B2Bridge's market.countryCode must be that
+      // effective country, which is also what Liquid prices against.
+      const locationMarket = await loadCompanyLocationMarket(
         context.customerAccount,
         companyLocationId,
       );
+      if (!locationMarket) {
+        return null;
+      }
+      const result = await context.storefront
+        .graphql(COUNTRY_LOCALIZATION_QUERY, {
+          variables: {
+            // Shopify's code from the location's own address.
+            marketCountry: locationMarket.countryCode as CountryCode,
+          },
+          cache: MARKET_CACHE,
+        })
+        .then(unwrapStorefront);
+      const countryCode = result?.localization?.country?.isoCode;
+      return countryCode ? { id: locationMarket.id, countryCode } : null;
     }
 
     const result = await context.storefront
       .graphql(MARKET_QUERY, {
-        cache: CACHE_LONG,
+        cache: MARKET_CACHE,
       })
       .then(unwrapStorefront);
     const id = result?.localization?.market?.id;

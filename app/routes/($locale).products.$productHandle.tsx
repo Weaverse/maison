@@ -14,7 +14,12 @@ import {
 } from "~/utils/b2bridge/buyer";
 import { loadMarket } from "~/utils/b2bridge/cart.server";
 import { fetchCartPricing } from "~/utils/b2bridge/headless.server";
-import { localizeOverlays } from "~/utils/b2bridge/product-market-prices";
+import {
+  listPriceOverlays,
+  localizeOverlays,
+} from "~/utils/b2bridge/product-market-prices";
+import { normId } from "~/utils/b2bridge/headless";
+import type { VariantOverlay } from "~/utils/b2bridge/types";
 import {
   customerIdFromGid,
   devCustomerIdOverride,
@@ -96,11 +101,25 @@ export async function loadB2BCustomerData(args: LoaderFunctionArgs) {
  * the signed-in customer, not the product, so serialising the two would add a
  * round trip to every wholesale page view.
  */
+/** Who and where `cart-pricing` prices the product page for. */
+type ListPricing = {
+  customerId: string;
+  market: { id: string; countryCode: string };
+  companyLocationId: string | null;
+};
+
 async function loadB2BridgePricing(
   context: LoaderFunctionArgs["context"],
   isLoggedIn: boolean,
   chosenLocationId?: string,
-): Promise<B2BridgeProductPricing> {
+): Promise<
+  | Exclude<B2BridgeProductPricing, { status: "priced" }>
+  | {
+      status: "b2b";
+      ruled: Map<string, VariantOverlay>;
+      listPricing: ListPricing;
+    }
+> {
   const { env, weaverse, customerAccount, storefront } = context;
   if (!isB2BridgeConfigured(env)) {
     return { status: "none" };
@@ -156,19 +175,41 @@ async function loadB2BridgePricing(
     country: market.countryCode,
     currencyCode: storefront.locale.currency,
   });
-  if (pricing.status !== "priced") {
+  if (pricing.status === "unavailable") {
     return pricing;
   }
+  // Priced or not by a rule, a B2B buyer's prices are in their location's
+  // market, as the cart shows them; `loadMarketPrices` asks `cart-pricing`
+  // once the product's variants are known.
+  return {
+    status: "b2b",
+    ruled: pricing.status === "priced" ? pricing.overlays : new Map(),
+    listPricing: { customerId, market, companyLocationId },
+  };
+}
 
-  // The Price List API prices in the shop currency; `cart-pricing` gives the
-  // market's, as the cart and the invoice charge (`localizeOverlays`).
+/**
+ * The product page's B2Bridge prices, in the buyer's location market.
+ *
+ * One `cart-pricing` call for every variant at quantity 1. A variant a rule
+ * covers keeps its Price List breaks, converted (`localizeOverlays`); any
+ * other gets B2Bridge's own price (`listPriceOverlays`). Without the second
+ * half, a variant no rule covers showed Shopify's price in the page's market
+ * beside the cart's location-market price (US$390 beside CA$470).
+ */
+async function loadMarketPrices(
+  env: Env,
+  { customerId, market, companyLocationId }: ListPricing,
+  ruled: Map<string, VariantOverlay>,
+  variantIds: string[],
+): Promise<B2BridgeProductPricing> {
+  if (variantIds.length === 0) {
+    return { status: "none" };
+  }
   const priced = await fetchCartPricing(env, {
     domain: env.PUBLIC_STORE_DOMAIN,
     customerId,
-    lines: [...pricing.overlays.keys()].map((variantId) => ({
-      variantId,
-      quantity: 1,
-    })),
+    lines: variantIds.map((variantId) => ({ variantId, quantity: 1 })),
     market,
     ...(companyLocationId ? { companyLocationId } : {}),
   });
@@ -180,8 +221,25 @@ async function loadB2BridgePricing(
     );
     return { status: "unavailable" };
   }
-  const overlays = localizeOverlays(pricing.overlays, priced.data);
-  return overlays ? { status: "priced", overlays } : { status: "unavailable" };
+  const hasRule = new Set(
+    priced.data.lines
+      .filter((line) => line.hasRule)
+      .map((line) => normId(line.variantId)),
+  );
+  const covered = new Map(
+    [...ruled].filter(
+      ([variantId]) => variantIds.includes(variantId) && hasRule.has(variantId),
+    ),
+  );
+  const localized = localizeOverlays(covered, priced.data);
+  const listed = listPriceOverlays(
+    variantIds.filter((variantId) => !covered.has(variantId)),
+    priced.data,
+  );
+  if (!(localized && listed)) {
+    return { status: "unavailable" };
+  }
+  return { status: "priced", overlays: new Map([...listed, ...localized]) };
 }
 
 export async function loader(args: LoaderFunctionArgs) {
@@ -210,7 +268,7 @@ export async function loader(args: LoaderFunctionArgs) {
 
   const selectedOptions = getSelectedProductOptions(request);
 
-  const [{ shop, product }, weaverseData, b2bridgePricing] = await Promise.all([
+  const [{ shop, product }, weaverseData, pricedOrNone] = await Promise.all([
     storefront
       .graphql(PRODUCT_QUERY, {
         variables: {
@@ -231,11 +289,35 @@ export async function loader(args: LoaderFunctionArgs) {
   }
   redirectIfHandleIsLocalized(request, { handle, data: product });
 
+  const b2bridgePricing: B2BridgeProductPricing =
+    pricedOrNone.status === "b2b"
+      ? await loadMarketPrices(
+          context.env,
+          pricedOrNone.listPricing,
+          pricedOrNone.ruled,
+          product.variants.nodes.map((variant) => normId(variant.id)),
+        )
+      : pricedOrNone;
+
   // B2Bridge prices are written onto the Shopify variants rather than passed
   // down as separate props, because no section receives props — each one
   // re-reads this loader and takes `variant.price` straight off the object.
   if (b2bridgePricing.status === "priced") {
     const applied = applyOverlays(product, b2bridgePricing.overlays);
+    const prices = product.variants.nodes.map((variant) =>
+      Number(variant.price.amount),
+    );
+    if (prices.length && prices.every(Number.isFinite)) {
+      const currencyCode = product.variants.nodes[0].price.currencyCode;
+      product.priceRange.minVariantPrice = {
+        amount: String(Math.min(...prices)),
+        currencyCode,
+      };
+      product.priceRange.maxVariantPrice = {
+        amount: String(Math.max(...prices)),
+        currencyCode,
+      };
+    }
     if (applied === 0) {
       console.warn(
         `[B2Bridge] rule matched the buyer but priced no variant of "${handle}"`,

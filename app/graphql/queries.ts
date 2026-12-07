@@ -151,5 +151,25 @@ export const MARKET_QUERY = gql(`
   }
 `);
 
+/**
+ * The country Shopify localizes a given country to: itself, or the backup
+ * region's when no market sells there.
+ *
+ * Not `$country`: Hydrogen's Storefront client fills a `$country: CountryCode`
+ * variable from the request's locale and overwrites the caller's value
+ * (`buildVariables` in `@shopify/hydrogen/client`), so a Vietnam location on
+ * the unprefixed page was looked up as Canada.
+ */
+export const COUNTRY_LOCALIZATION_QUERY = gql(`
+  query CountryLocalization($marketCountry: CountryCode!)
+  @inContext(country: $marketCountry) {
+    localization {
+      country {
+        isoCode
+      }
+    }
+  }
+`);
+
 // Result types of the documents above, as Hydrogen's `gql()` infers them.
 export type ProductQuery = StorefrontApi.ResultOf<typeof PRODUCT_QUERY>;

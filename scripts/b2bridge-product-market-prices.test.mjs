@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  listPriceOverlays,
   localizeOverlays,
   roundToCurrency,
 } from "../app/utils/b2bridge/product-market-prices.ts";
@@ -128,4 +129,33 @@ test("rounding follows the currency's minor unit", () => {
   assert.equal(roundToCurrency(7793100.4, "VND"), 7793100);
   assert.equal(roundToCurrency(274.455, "EUR"), 274.46);
   assert.equal(roundToCurrency(1.005, "USD"), 1.01);
+});
+
+test("a variant no rule covers gets B2Bridge's price, in the cart's currency", () => {
+  // Dec 6: Vietnam out of every rule; B2Bridge answered CAD for the buyer's
+  // location while the page's own market was USD. The page has to show CAD.
+  const result = listPriceOverlays(
+    ["8", "9"],
+    priced("CAD", [
+      ["8", 564, 564],
+      ["9", 564, 564],
+    ]),
+  );
+  assert.deepEqual(result.get("8").price, {
+    amount: "564",
+    currencyCode: "CAD",
+  });
+  assert.deepEqual(result.get("8").originalPrice, {
+    amount: "564",
+    currencyCode: "CAD",
+  });
+  assert.deepEqual(result.get("8").quantityPriceBreaks.nodes, []);
+  assert.equal(result.get("8").quantityRule, undefined);
+});
+
+test("list prices are unavailable when a variant is not answered", () => {
+  assert.equal(
+    listPriceOverlays(["8", "9"], priced("CAD", [["8", 564, 564]])),
+    null,
+  );
 });

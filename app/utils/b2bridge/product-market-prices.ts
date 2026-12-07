@@ -70,3 +70,40 @@ export function roundToCurrency(amount: number, currency: string): number {
   const scale = 10 ** (digits ?? 2);
   return Math.round((amount + Number.EPSILON) * scale) / scale;
 }
+
+/**
+ * The product page's prices for a B2B buyer no price list rule applies to.
+ *
+ * The cart still asks `cart-pricing`, which answers in the market of the
+ * buyer's company location; the page would otherwise show Shopify's price in
+ * the page's market, and the two currencies would sit side by side (US$390 on
+ * the page, CA$470 in the cart). Each variant gets B2Bridge's own price, with
+ * no quantity breaks or rule to show.
+ *
+ * `null` when a variant is missing from the answer.
+ */
+export function listPriceOverlays(
+  variantIds: string[],
+  priced: CartPricing,
+): Map<string, VariantOverlay> | null {
+  const lines = new Map(
+    priced.lines.map((line) => [normId(line.variantId), line]),
+  );
+  const overlays = new Map<string, VariantOverlay>();
+  for (const variantId of variantIds) {
+    const line = lines.get(variantId);
+    if (!line) {
+      return null;
+    }
+    const money = (amount: number) => ({
+      amount: String(roundToCurrency(amount, priced.currency)),
+      currencyCode: priced.currency,
+    });
+    overlays.set(variantId, {
+      price: money(line.unitPrice),
+      originalPrice: money(line.originalUnitPrice),
+      quantityPriceBreaks: { nodes: [] },
+    });
+  }
+  return overlays;
+}

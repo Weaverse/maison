@@ -5,6 +5,11 @@ import {
   effectiveCompanyLocationId,
 } from "../app/utils/b2bridge/buyer.ts";
 import { COMPANY_LOCATION_MARKET_QUERY } from "../app/graphql/company-location-market-query.account.ts";
+import {
+  COUNTRY_LOCALIZATION_QUERY,
+  MARKET_QUERY,
+} from "../app/graphql/queries.ts";
+import { hydrogenVariables } from "./test-support/hydrogen-storefront.mjs";
 import { loadCartPricing } from "../app/utils/b2bridge/cart.server.ts";
 import { cartPricingIdentity } from "../app/utils/b2bridge/headless.ts";
 
@@ -97,14 +102,28 @@ async function bodySentToB2Bridge({ chosen, locations, override }) {
         }),
       },
       storefront: {
-        graphql: async () => ({
-          data: {
-            localization: {
-              market: { id: "gid://shopify/Market/30496850142" },
-              country: { isoCode: "CA" },
+        graphql: async (query, options) => {
+          const variables = hydrogenVariables(query, options?.variables, {
+            country: "CA",
+            language: "EN",
+          });
+          if (query === COUNTRY_LOCALIZATION_QUERY) {
+            return {
+              data: {
+                localization: { country: { isoCode: variables.marketCountry } },
+              },
+            };
+          }
+          assert.equal(query, MARKET_QUERY);
+          return {
+            data: {
+              localization: {
+                market: { id: "gid://shopify/Market/30496850142" },
+                country: { isoCode: variables.country },
+              },
             },
-          },
-        }),
+          };
+        },
       },
       cart: {
         get: async () => ({
