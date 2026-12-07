@@ -178,7 +178,7 @@ export function Footer() {
                 <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-end">
                   <CompanyLocationButton className="text-[#FEF6EB]" showLabel />
                   <div className="w-full sm:w-[240px]">
-                    <CountrySelector />
+                    <CountrySelector mode="language" />
                   </div>
                 </div>
                 <div className="flex items-center gap-3">

@@ -8,6 +8,7 @@ import {
   resolveRequestLocale,
   type Storefront,
 } from "~/.server/storefront";
+import { CONTENT_LOCALES } from "~/utils/const";
 import { loadStoreLocalization } from "~/utils/localization.server";
 import { components } from "~/weaverse/components";
 import { getThemeSchema } from "~/weaverse/schema.server";
@@ -65,8 +66,10 @@ export async function createAppContext(
 
   const weaverse = new WeaverseClient({
     storefront,
-    // The theme locale, with its `pathPrefix` and `label` for Studio.
-    locale: resolveRequestLocale(request),
+    // The theme locale, with its `pathPrefix` and `label` for Studio. Its
+    // content is the language's (`weaverseContentLocale`); the Storefront
+    // client above keeps the request's market for prices.
+    locale: weaverseContentLocale(resolveRequestLocale(request)),
     env,
     cache,
     waitUntil,
@@ -102,3 +105,28 @@ export async function createAppContext(
 export type AppContext = Awaited<ReturnType<typeof createAppContext>>;
 
 export type { Storefront };
+
+/**
+ * The locale Weaverse reads content for: the request's, or, for a language
+ * shown in another market (vi-CA), the locale that holds that language's
+ * content (vi-VN), keeping the request's path prefix for links.
+ */
+export function weaverseContentLocale<
+  T extends { language: string; country: string; pathPrefix: string },
+>(locale: T): T {
+  if (
+    CONTENT_LOCALES.some(
+      (content) =>
+        content.language === locale.language &&
+        content.country === locale.country,
+    )
+  ) {
+    return locale;
+  }
+  const content = CONTENT_LOCALES.find(
+    (candidate) => candidate.language === locale.language,
+  );
+  return content
+    ? { ...locale, ...content, pathPrefix: locale.pathPrefix }
+    : locale;
+}

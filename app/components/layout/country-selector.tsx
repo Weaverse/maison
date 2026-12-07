@@ -46,12 +46,13 @@ export function CountrySelector({
     return match ? [match] : [];
   });
 
-  // Changing locale is a cart mutation as well as a navigation: the buyer's
-  // country drives pricing, so it has to reach the cart before the redirect.
-  // The theme's buyer-identity endpoint moves the cart, then redirects to the
-  // page in the new locale. It is a Hydrogen route handler rather than a
-  // React Router route, so this is a native form post, and the new locale
-  // loads as a full page.
+  // A language change is a navigation only: the market, the prices and the
+  // cart stay as they are. A country change is a cart mutation as well, as the
+  // buyer's country drives pricing, so it reaches the cart before the
+  // redirect: the theme's buyer-identity endpoint moves the cart, then
+  // redirects to the page in the new locale. It is a Hydrogen route handler
+  // rather than a React Router route, so this is a native form post, and the
+  // new locale loads as a full page.
   function handleLocaleChange({
     redirectTo,
     countryCode,
@@ -59,6 +60,10 @@ export function CountrySelector({
     redirectTo: string;
     countryCode: string;
   }) {
+    if (mode === "language") {
+      window.location.assign(redirectTo);
+      return;
+    }
     const form = document.createElement("form");
     form.method = "post";
     form.action = CART_BUYER_IDENTITY_PATH;
@@ -105,7 +110,14 @@ export function CountrySelector({
               it flush against the edge. Aligning to the start lines its left
               edge up with the trigger, which is what the design shows. */}
           <Popover.Content align="start" collisionPadding={16}>
-            <div className="my-2 max-h-40 w-80 overflow-auto rounded-2xl bg-neutral-800 py-2">
+            {/* Language names are short: the panel fits them rather than the
+                320px a country label needs. */}
+            <div
+              className={cn(
+                "my-2 max-h-40 overflow-auto rounded-2xl bg-neutral-800 py-2",
+                mode === "language" ? "w-max min-w-52" : "w-80",
+              )}
+            >
               {localeOptions.map((locale) => {
                 const isSelected =
                   mode === "language"
