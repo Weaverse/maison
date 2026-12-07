@@ -30,20 +30,43 @@ export const CART_GIFT_CARDS_PATH = "/api/cart/gift-cards";
 export const CART_LINK_UNCONFIRMED_PARAM = "link";
 export const CART_LINK_UNCONFIRMED_VALUE = "unconfirmed";
 
+/** Any origin will do: only whether a path leaves it matters. */
+const REDIRECT_BASE = "https://redirect.invalid";
+// oxlint-disable-next-line no-control-regex -- control characters are the point
+const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F]/;
+
 /**
- * A same-origin path to send a native form post to, or `fallback`. Rejects
- * absolute and protocol-relative URLs (browsers read `/\` as `//` too), so
- * `redirectTo` cannot point anywhere else.
+ * A same-origin path to send a native form post to, or `fallback`.
+ *
+ * Judged on the URL a browser (and Hydrogen's `new URL(location, origin)`)
+ * would actually resolve, not on its first characters: the URL parser drops
+ * tabs and line breaks and reads `\` as `/`, so `"/\t/evil.example"` passed
+ * a check of the second character and resolved to `https://evil.example/`.
+ * Control characters are refused outright, the value is resolved against a
+ * placeholder origin, and only a result on that origin is kept, returned as
+ * its normalized path, query and hash.
  */
 export function safeRedirectPath(
   value: FormDataEntryValue | null | undefined,
   fallback: string,
 ): string {
-  if (typeof value !== "string" || !value.startsWith("/")) {
+  if (
+    typeof value !== "string" ||
+    !value.startsWith("/") ||
+    CONTROL_CHARACTERS.test(value)
+  ) {
     return fallback;
   }
-  const second = value.charAt(1);
-  return second === "/" || second === "\\" ? fallback : value;
+  let resolved: URL;
+  try {
+    resolved = new URL(value, REDIRECT_BASE);
+  } catch {
+    return fallback;
+  }
+  if (resolved.origin !== REDIRECT_BASE) {
+    return fallback;
+  }
+  return `${resolved.pathname}${resolved.search}${resolved.hash}`;
 }
 
 type CartUserErrorLike = {

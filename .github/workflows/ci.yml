@@ -37,12 +37,13 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      # A cart carries its owner, and the rules deciding whether one is kept,
-      # handed over or let go are the kind that fail quietly: the cart simply
-      # belongs to the wrong person, or vanishes after a Shopify hiccup. These
-      # run offline against the pure half of that logic.
-      - name: Cart ownership rules
-        run: npm run cart:ownership-check
+      # Cart ownership, the cart handlers, redirect validation, Customer Account
+      # handling, B2Bridge checkout routing and location/market pricing: rules
+      # that fail quietly (a cart belongs to the wrong person, a buyer is priced
+      # in the wrong market) and that typecheck and the build cannot see. All
+      # offline, with fake Storefront, Customer Account and B2Bridge clients.
+      - name: Unit tests
+        run: npm run test:unit
 
       # Typecheck does not see bundler-level breakage: a bad dynamic import, a
       # client-only module pulled into the worker bundle, or a Vite plugin

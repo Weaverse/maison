@@ -8,6 +8,13 @@ test("a native cart form post only redirects within the store", () => {
   for (const unsafe of [
     "//evil.example",
     "/\\evil.example",
+    // The URL parser drops tabs and line breaks: each of these resolved to
+    // https://evil.example/ while passing a check of the second character.
+    "/\t/evil.example",
+    "/\n/evil.example",
+    "/\r/evil.example",
+    "/\t\\evil.example",
+    "\t//evil.example",
     "https://evil.example",
     "javascript:alert(1)",
     "cart",
@@ -17,4 +24,11 @@ test("a native cart form post only redirects within the store", () => {
   ]) {
     assert.equal(safeRedirectPath(unsafe, "/cart"), "/cart", String(unsafe));
   }
+});
+
+test("a kept redirect is the normalized same-origin path", () => {
+  assert.equal(safeRedirectPath("/vi-vn/cart#top", "/cart"), "/vi-vn/cart#top");
+  // Dot segments resolve within the store, never out of it.
+  assert.equal(safeRedirectPath("/a/../cart", "/"), "/cart");
+  assert.equal(safeRedirectPath("/../../cart", "/"), "/cart");
 });

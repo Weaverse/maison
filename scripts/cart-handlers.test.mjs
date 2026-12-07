@@ -605,3 +605,49 @@ test("an applied discount link goes on to its page", async () => {
   assert.equal(response.status, 303);
   assert.equal(response.headers.get("Location"), "/products?sort=new");
 });
+
+test("the buyer-identity form never redirects off the store", async () => {
+  // Reproduced on PR #28: a tab, LF or CR after the first slash passed the old
+  // check, and the URL parser drops it, so Location became the other host.
+  for (const [redirectTo, expected] of [
+    ["/\t/attacker.example", null],
+    ["/\n/attacker.example", null],
+    ["/\r/attacker.example", null],
+    ["//attacker.example", null],
+    ["/\\attacker.example", null],
+    ["/products/a?x=1", "/products/a?x=1"],
+  ]) {
+    const body = new FormData();
+    body.set("countryCode", "CA");
+    body.set("redirectTo", redirectTo);
+    const { storefront, requestContext } = recordingStorefront();
+    const handlers = createThemeCartHandlers({
+      getBuyer: async () => undefined,
+      setCompanyLocationId: () => undefined,
+    });
+    const result = await handlers.buyerIdentity({
+      request: new Request(`${ORIGIN}/api/cart/buyer-identity`, {
+        method: "POST",
+        body,
+      }),
+      storefrontClient: storefront,
+      requestContext,
+    });
+    assert.equal(result?.type, "redirect", JSON.stringify(redirectTo));
+    if (expected) {
+      assert.equal(result.location, expected, JSON.stringify(redirectTo));
+    } else {
+      // The cart page fallback, whatever the locale makes it.
+      assert.doesNotMatch(
+        result.location,
+        /attacker/,
+        JSON.stringify(redirectTo),
+      );
+    }
+    assert.equal(
+      new URL(result.location, ORIGIN).origin,
+      new URL(ORIGIN).origin,
+      JSON.stringify(redirectTo),
+    );
+  }
+});
