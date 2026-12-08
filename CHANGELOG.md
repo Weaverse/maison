@@ -1,6 +1,8 @@
 # @weaverse/maison
 
-## Unreleased
+## 2026.12.9
+
+First release since `v2026.11.10`. Everything merged to `main` between 2026-11-20 and 2026-12-08 ([#11](https://github.com/Weaverse/maison/pull/11), [#10](https://github.com/Weaverse/maison/pull/10), [#17](https://github.com/Weaverse/maison/pull/17), [#28](https://github.com/Weaverse/maison/pull/28)).
 
 Maison now runs on Hydrogen 2026.10 (`@shopify/hydrogen` 2026.10.4) and `@weaverse/hydrogen` 6.7.0 ([#8](https://github.com/Weaverse/maison/issues/8)), and adds support for more of Agent Ready's checks for AI shopping agents ([#19](https://github.com/Weaverse/maison/issues/19)). Requires Node `^22.18.0 || ^24.11.0`.
 
@@ -17,8 +19,16 @@ Maison now runs on Hydrogen 2026.10 (`@shopify/hydrogen` 2026.10.4) and `@weaver
 - A B2B buyer is priced for their company location: B2Bridge gets the location and its market (from the location's country, not the page's locale), so the location's price list applies, and the product page, the cart and the B2Bridge invoice are in that market's currency (B2Bridge headless API v1.1). Order-limit amounts are shown in the shop's currency, as B2Bridge checks them.
 - A buyer with several company locations who has not chosen one orders for their first location until they choose.
 
+### Storefront design
+
+- The announcement bar, the navigation and the footer start on the same column at every breakpoint ([#17](https://github.com/Weaverse/maison/pull/17)).
+- Product card titles are no longer clipped at their corners, the main product image shows a loading tile, popups share one 16px corner radius, and the newsletter Send button follows the theme's Secondary button settings ([#10](https://github.com/Weaverse/maison/pull/10), [#17](https://github.com/Weaverse/maison/pull/17)).
+- The empty cart drawer no longer has extra space above its best sellers ([#17](https://github.com/Weaverse/maison/pull/17)).
+- Form fields use the normal text size on touch devices other than iOS; iOS keeps 16px so the page does not zoom on focus ([#10](https://github.com/Weaverse/maison/pull/10)).
+
 ### Shopping experience
 
+- Removing a product from the cart and adding it straight back no longer shows it twice for a moment ([#10](https://github.com/Weaverse/maison/pull/10)).
 - Prices are formatted for the page's language (for example `1.000.000 ₫` on `/vi-vn`).
 - The cart runs on Hydrogen's cart store: changes show at once and roll back if Shopify refuses them. A cart change stops with an error when the cart cannot be moved to the buyer's country, identity or company location.
 - Pagination links use `?after=`/`?before=`; old `?cursor=` links redirect.
@@ -55,7 +65,11 @@ To have your Terms of Service and Refund Policy listed in `/llms.txt` and reacha
   appear in Studio. A row whose own slots are all empty still reads them, so a
   shop that upgrades keeps its icons, but the links are worth re-entering in
   the new fields: the fallback ends for a row as soon as one of its slots has a
-  link.
+  link ([#10](https://github.com/Weaverse/maison/pull/10)).
+
+### Development
+
+- Linting and formatting moved from Biome to Vite+ (Oxlint and Oxfmt): run `npm run check` and `npm run check:fix` ([#11](https://github.com/Weaverse/maison/pull/11)).
 
 ### Known limitations
 
