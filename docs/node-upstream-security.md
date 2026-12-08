@@ -2,10 +2,9 @@
 
 The candidate's committed lockfile installs published
 `@shopify/mini-oxygen@4.3.0`. The manual black-box diagnostics in
-`tests/mini-oxygen-security.unit.test.mjs` were adapted from
-[Naturelle's retained checks](https://github.com/Weaverse/naturelle/blob/main/tests/mini-oxygen-security.unit.test.mjs).
-They import the installed package. They are intentionally outside Maison's
-routine unit suite and Node compatibility workflow, as in Naturelle.
+`tests/mini-oxygen-security.unit.test.mjs` import the installed package. They
+are intentionally outside Maison's routine unit suite and the Node
+compatibility workflow.
 
 On macOS arm64 with Node 24.19.0, the manual command below exited nonzero:
 

@@ -5,9 +5,11 @@ on:
     paths:
       - package.json
       - package-lock.json
+      - .npmrc
       - .github/workflows/node22-support.yml
       - scripts/check-dev-runtime.mjs
       - scripts/runtime-vite.config.ts
+      - scripts/fixtures/**
   workflow_dispatch:
 
 permissions:

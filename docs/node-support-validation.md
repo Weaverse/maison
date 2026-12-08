@@ -10,12 +10,25 @@ is main merge commit `f33ad885e72af040cd46464ec2b0eb781e6e13fb`
 
 The credential-free `scripts/check-dev-runtime.mjs` probe passed on the
 candidate with Node 22.18.0, 24.11.0, and 24.19.0. It starts Maison's actual
-`vite dev` command with an empty environment directory and merchant variables
-removed from the child process. It requires the Vite client, transformed
-`app/entry.client.tsx`, and one optimized dependency to return HTTP 200. It
-then requests the worker's SSR entry and requires both the generic HTTP 500
-response and the exact `SESSION_SECRET environment variable is not set` error
-in the local log. A generic 500 cannot satisfy the probe.
+`vite dev` command through `scripts/runtime-vite.config.ts`, which keeps the
+storefront config but loads env files only from an empty directory and points
+MiniOxygen at `scripts/fixtures/runtime-worker.ts`. Merchant variables are
+also removed from the child process. The probe first empties the Vite
+optimizer cache, then requires the Vite client, transformed
+`app/entry.client.tsx`, and one optimized dependency to return HTTP 200.
+
+The fixture worker imports the real `server.ts` and calls its fetch handler
+with an empty `SESSION_SECRET`. It answers 200 only when that handler returns
+HTTP 500 and reports an `Error` with the exact message
+`SESSION_SECRET environment variable is not set` raised from
+`createAppContext` in `app/.server/context.ts`; any other failure fails the
+probe. The probe finally requires both `node_modules/.vite/deps` and
+`node_modules/.vite/deps_ssr` to have been recreated.
+
+Negative checks failed as intended: a different expected guard message, a
+different expected stack origin, and a runtime config that cannot find the
+`oxygen()` plugin. With a `.env` file holding credentials in the checkout,
+the probe still passed without reading it.
 
 Fresh `npm ci --engine-strict --no-audit --no-fund` passed on both minimums:
 Node 22.18.0 with its bundled npm 10.9.3 and Node 24.11.0 with its bundled

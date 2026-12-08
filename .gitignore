@@ -30,6 +30,7 @@ scripts/*
 !scripts/gql-check.mjs
 !scripts/check-dev-runtime.mjs
 !scripts/runtime-vite.config.ts
+!scripts/fixtures/
 !scripts/*.test.mjs
 !scripts/test-support/
 templates/

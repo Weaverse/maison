@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { createWriteStream } from "node:fs";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { createWriteStream, existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve as resolvePath } from "node:path";
@@ -58,6 +58,10 @@ const READINESS_POLL_INTERVAL_MS = 1000;
 const SHUTDOWN_GRACE_MS = 10_000;
 const STOREFRONT_ENV_KEY =
   /(?:TOKEN|SECRET|PASSWORD|API[_-]?KEY)|^(?:SHOP_ID|PUBLIC_(?:STORE|STOREFRONT|CHECKOUT|CUSTOMER_ACCOUNT)|WEAVERSE_|JUDGEME_|KLAVIYO_|B2BRIDGE_|PRODUCT_CUSTOM_DATA_METAFIELD|METAOBJECT_COLORS_TYPE)/i;
+
+// Start from an empty optimizer cache so the deps/deps_ssr checks prove this
+// run produced them. It is only a cache; Vite rebuilds it on the next start.
+await rm(join("node_modules", ".vite"), { recursive: true, force: true });
 
 const credentialFreeEnv = Object.fromEntries(
   Object.entries(process.env).filter(([key]) => !STOREFRONT_ENV_KEY.test(key)),
@@ -221,23 +225,28 @@ try {
   await dependency.arrayBuffer();
 
   // The first request compiles the full SSR graph, including on slower hosts.
+  // scripts/fixtures/runtime-worker.ts answers 200 only when the real
+  // server.ts stopped at its own SESSION_SECRET guard in
+  // app/.server/context.ts; any other failure throws and fails this stage.
   const worker = await fetchRuntimeStage(
     "Oxygen worker/SSR entry",
     `${base}/__maison_runtime_probe`,
     FIRST_SSR_REQUEST_TIMEOUT_MS,
   );
-  assert.equal(
-    worker.status,
-    500,
-    "SSR did not reach the missing-secret guard",
-  );
-  assert.match(await worker.text(), /An unexpected error occurred/);
-  const runtimeLog = await readFile(logPath, "utf8");
-  assert.match(
-    runtimeLog,
-    /SESSION_SECRET environment variable is not set/,
-    "SSR did not log the exact missing-secret guard",
-  );
+  assert.equal(worker.status, 200, "Oxygen worker/SSR entry failed to execute");
+  assert.deepEqual(await worker.json(), {
+    serverConfigurationGuard: true,
+    html: "<p>Maison runtime check</p>",
+  });
+
+  // The optimizer cache was emptied before start, so these prove this run
+  // produced both the client and the SSR dependency bundles.
+  for (const directory of ["deps", "deps_ssr"]) {
+    assert.ok(
+      existsSync(join("node_modules", ".vite", directory)),
+      `node_modules/.vite/${directory} was not created`,
+    );
+  }
   console.log(
     `${process.version}: Vite dev, worker/SSR guard, client transform and optimizer passed`,
   );
