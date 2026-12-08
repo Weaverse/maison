@@ -1,20 +1,21 @@
 # Node support validation
 
 Maison supports Node.js `^22.18.0 || ^24.11.0` with published dependencies and
-the committed npm lockfile. The release candidate used to start this validation
-is main merge commit `f33ad885e72af040cd46464ec2b0eb781e6e13fb`
-(v2026.12.9). The SHA-256 of its `package-lock.json` is
+the committed npm lockfile. This validation started from main merge commit
+`f33ad885e72af040cd46464ec2b0eb781e6e13fb` (v2026.12.9). The probe and
+workflow evidence below is for commit `976c70a5` on top of it, which changes
+no dependency: `package.json` and `package-lock.json` are identical to
+`f33ad885`. The SHA-256 of `package-lock.json` is
 `f5567e0d9e8b4941772b35a55c1e44c2b47527aae8dcc2c342a880c6e9b95edb`.
 
-## Local validation on macOS arm64
+## Runtime probe
 
-The credential-free `scripts/check-dev-runtime.mjs` probe passed on the
-candidate with Node 22.18.0, 24.11.0, and 24.19.0. It starts Maison's actual
-`vite dev` command through `scripts/runtime-vite.config.ts`, which keeps the
-storefront config but loads env files only from an empty directory and points
+`scripts/check-dev-runtime.mjs` starts Maison's actual `vite dev` command
+through `scripts/runtime-vite.config.ts`. That config keeps the storefront
+config but loads env files only from an empty temporary directory, and points
 MiniOxygen at `scripts/fixtures/runtime-worker.ts`. Merchant variables are
-also removed from the child process. The probe first empties the Vite
-optimizer cache, then requires the Vite client, transformed
+also removed from the child process environment. The probe first empties the
+Vite optimizer cache, then requires the Vite client, transformed
 `app/entry.client.tsx`, and one optimized dependency to return HTTP 200.
 
 The fixture worker imports the real `server.ts` and calls its fetch handler
@@ -25,19 +26,40 @@ HTTP 500 and reports an `Error` with the exact message
 probe. The probe finally requires both `node_modules/.vite/deps` and
 `node_modules/.vite/deps_ssr` to have been recreated.
 
-Negative checks failed as intended: a different expected guard message, a
-different expected stack origin, and a runtime config that cannot find the
-`oxygen()` plugin. With a `.env` file holding credentials in the checkout,
-the probe still passed without reading it.
+The fixture also throws when `SESSION_SECRET`, the store domain, either
+Storefront token or the Weaverse project id reaches the worker, so a local
+`.env` leaking through is a probe failure rather than an assumption. The probe
+script itself reads a local `.env`, when present, only to redact its secret
+values from the saved diagnostics log.
 
-Fresh `npm ci --engine-strict --no-audit --no-fund` passed on both minimums:
-Node 22.18.0 with its bundled npm 10.9.3 and Node 24.11.0 with its bundled
-npm 11.6.1. `npm run build` passed on Node 24.11.0. On Node 24.19.0,
-`npm run check` completed with 0
-errors and 107 warnings, `npm run typecheck` passed with two allowed GraphQL
-deprecation warnings, `npm run i18n:check` passed, and `npm run test:unit`
-passed 99/99. These were run against the local candidate; the 12-job
-cross-platform workflow has not run yet.
+## Local evidence on macOS arm64 (commit `976c70a5`)
+
+Fresh clones, with dependencies installed by npm 10.9.8 and the remaining
+steps run by `npm run` on the same Node version:
+
+| Node | Install / graph | Typecheck / translations | Unit tests | Build | Runtime probe |
+| --- | --- | --- | --- | --- | --- |
+| 22.18.0 | `npm ci --engine-strict` and selected `npm ls` exited 0 | Passed | 99/99 | Passed | Passed |
+| 24.11.0 | `npm ci --engine-strict` and selected `npm ls` exited 0 | Passed | 99/99 | Passed | Passed |
+
+In the working checkout on Node 24.19.0 with npm 11.17.0, `npm run check`
+reported 0 errors and 107 warnings, `npm run typecheck` passed with two allowed
+GraphQL deprecation warnings, and the probe passed with a `.env` holding real
+store credentials present.
+
+Run on Node 24.19.0 in throwaway copies of the same code, these checks failed
+as intended:
+
+- a different expected guard message;
+- a different expected stack origin;
+- a runtime config that cannot find the `oxygen()` plugin;
+- a `.env` with store values present and the `envDir` override removed
+  (`Store configuration reached the worker: SESSION_SECRET,PUBLIC_STORE_DOMAIN`).
+
+With the override in place, the same `.env` copy passed.
+
+These are local macOS results only. The stack-origin check in particular has
+not yet run on Windows paths.
 
 ## Cross-platform compatibility workflow
 
