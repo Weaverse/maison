@@ -46,11 +46,14 @@ export async function loader(args: LoaderFunctionArgs) {
   };
 }
 
-export const meta: MetaFunction<typeof loader> = ({ data }) => {
+export const meta: MetaFunction<typeof loader> = ({ data, matches }) => {
   // INDEX (real homepage) keeps Shopify SEO only — no Weaverse override.
   // CUSTOM pages served by this route get their SEO from Weaverse.
   if (data?.seo) {
-    return getSeoMeta(data.seo as SeoConfig);
+    return getSeoMeta(
+      (matches.find((match) => match.id === "root")?.data as any)?.seo,
+      data.seo as SeoConfig,
+    );
   }
   return getWeaverseSeoMeta(data?.weaverseData);
 };

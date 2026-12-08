@@ -3,9 +3,10 @@ import type { Thing, WithContext } from "schema-dts";
 
 /**
  * Local port of classic Hydrogen's `getSeoMeta` and `SeoConfig` (removed in
- * Hydrogen 2026.10). Emits the exact same meta descriptors, in the same order,
- * with the same JSON-LD and canonical/hreflang links, so SEO output is
- * unchanged from `main`.
+ * Hydrogen 2026.10), with the same JSON-LD and canonical/hreflang links. It
+ * differs from classic in two ways: Twitter card tags use `name` (X's card
+ * markup) instead of `property`, and it adds `og:type`, `og:site_name`, the
+ * plain `og:image`, `twitter:image` and `twitter:card`.
  */
 
 type Maybe<T> = T | null;
@@ -57,6 +58,10 @@ export interface SeoConfig {
   url?: Maybe<string>;
   /** Twitter handle, including the `@`. */
   handle?: Maybe<string>;
+  /** `og:type`, e.g. `website` or `product`. */
+  type?: Maybe<string>;
+  /** `og:site_name`. */
+  siteName?: Maybe<string>;
   /** schema.org structured data, rendered as `application/ld+json`. */
   jsonLd?: WithContext<Thing> | WithContext<Thing>[];
   /** `hreflang` alternates. */
@@ -147,6 +152,10 @@ function inferMimeType(url: Maybe<string> | undefined) {
       return "image/png";
     case "gif":
       return "image/gif";
+    case "webp":
+      return "image/webp";
+    case "avif":
+      return "image/avif";
     case "swf":
       return "application/x-shockwave-flash";
     case "mp3":
@@ -193,6 +202,7 @@ export function getSeoMeta(
   }, {});
 
   let tags: MetaDescriptor[] = [];
+  let shareImage: string | undefined;
   for (let key of Object.keys(seo)) {
     switch (key) {
       case "title": {
@@ -206,7 +216,7 @@ export function getSeoMeta(
         tags.push(
           { title } as MetaDescriptor,
           { property: "og:title", content: title } as MetaDescriptor,
-          { property: "twitter:title", content: title } as MetaDescriptor,
+          { name: "twitter:title", content: title } as MetaDescriptor,
         );
         break;
       }
@@ -218,7 +228,7 @@ export function getSeoMeta(
         tags.push(
           { name: "description", content } as MetaDescriptor,
           { property: "og:description", content } as MetaDescriptor,
-          { property: "twitter:description", content } as MetaDescriptor,
+          { name: "twitter:description", content } as MetaDescriptor,
         );
         break;
       }
@@ -234,14 +244,24 @@ export function getSeoMeta(
         );
         break;
       }
+      case "type":
+      case "siteName": {
+        let content = seo[key];
+        if (typeof content !== "string" || !content) {
+          break;
+        }
+        let property = key === "type" ? "og:type" : "og:site_name";
+        tags.push({ property, content } as MetaDescriptor);
+        break;
+      }
       case "handle": {
         let content = validate(SCHEMA.handle, seo.handle);
         if (!content) {
           break;
         }
         tags.push(
-          { property: "twitter:site", content } as MetaDescriptor,
-          { property: "twitter:creator", content } as MetaDescriptor,
+          { name: "twitter:site", content } as MetaDescriptor,
+          { name: "twitter:creator", content } as MetaDescriptor,
         );
         break;
       }
@@ -249,9 +269,14 @@ export function getSeoMeta(
         for (let media of ensureArray(seo.media)) {
           if (typeof media === "string") {
             tags.push({ property: "og:image", content: media });
+            shareImage ??= media;
           }
           if (media && typeof media === "object") {
             let type = media.type || "image";
+            if (type === "image" && media.url && !shareImage) {
+              shareImage = media.url;
+              tags.push({ property: "og:image", content: media.url });
+            }
             let normalized: Record<string, unknown> = {
               url: media.url,
               secure_url: media.url,
@@ -335,6 +360,22 @@ export function getSeoMeta(
       default:
         break;
     }
+  }
+  // Agent Ready and social cards read the plain `og:image`, `twitter:image`
+  // and `twitter:card`, not only the structured `og:image:*` tags.
+  if (shareImage) {
+    tags.push(
+      { name: "twitter:image", content: shareImage } as MetaDescriptor,
+      {
+        name: "twitter:card",
+        content: "summary_large_image",
+      } as MetaDescriptor,
+    );
+  } else if (tags.length > 0) {
+    tags.push({
+      name: "twitter:card",
+      content: "summary",
+    } as MetaDescriptor);
   }
   return tags;
 }

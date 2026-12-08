@@ -49,8 +49,11 @@ export async function loader({ request, params, context }: RouteLoaderArgs) {
   };
 }
 
-export const meta: MetaFunction<typeof loader> = ({ data }) => {
-  return getSeoMeta(data?.seo as SeoConfig);
+export const meta: MetaFunction<typeof loader> = ({ data, matches }) => {
+  return getSeoMeta(
+    (matches.find((match) => match.id === "root")?.data as any)?.seo,
+    data?.seo as SeoConfig,
+  );
 };
 
 export default function Page() {
