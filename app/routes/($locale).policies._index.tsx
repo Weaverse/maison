@@ -1,17 +1,17 @@
+import { gql, type StorefrontApi } from "@shopify/hydrogen";
 import { FileTextIcon } from "@phosphor-icons/react";
-import type { SeoConfig } from "@shopify/hydrogen";
-import { getSeoMeta } from "@shopify/hydrogen";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { useLoaderData } from "react-router";
-import type { PoliciesIndexQuery } from "storefront-api.generated";
 import invariant from "tiny-invariant";
 import { BreadCrumb } from "~/components/breadcrumb";
 import { Link } from "~/components/link";
 import { Section } from "~/components/section";
-import { routeHeaders } from "~/utils/cache";
+import { CACHE_DEFAULT, routeHeaders } from "~/utils/cache";
 import { seoPayload } from "~/utils/seo.server";
 
+import { unwrapStorefront } from "~/utils/storefront";
+import { type SeoConfig, getSeoMeta } from "~/utils/seo-meta";
 export const headers = routeHeaders;
 
 type NonNullableFields<T> = {
@@ -22,7 +22,9 @@ export async function loader({
   request,
   context: { storefront },
 }: LoaderFunctionArgs) {
-  const data = await storefront.query<PoliciesIndexQuery>(POLICIES_QUERY);
+  const data = await storefront
+    .graphql(POLICIES_QUERY, { cache: CACHE_DEFAULT })
+    .then(unwrapStorefront);
 
   invariant(data, "No data returned from Shopify API");
 
@@ -77,7 +79,7 @@ export default function Policies() {
   );
 }
 
-const POLICIES_QUERY = `#graphql
+const POLICIES_QUERY = gql(`
   fragment PolicyIndex on ShopPolicy {
     id
     title
@@ -105,4 +107,7 @@ const POLICIES_QUERY = `#graphql
       }
     }
   }
-`;
+`);
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type PoliciesIndexQuery = StorefrontApi.ResultOf<typeof POLICIES_QUERY>;

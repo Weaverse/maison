@@ -1,14 +1,14 @@
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   useTranslation,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import { forwardRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { Button } from "~/components/button";
 import { cn } from "~/utils/cn";
 
-interface B2BSignupProps extends HydrogenComponentProps {
+interface B2BSignupProps extends WeaverseComponentProps {
   heading: string;
   description: string;
   buttonText: string;

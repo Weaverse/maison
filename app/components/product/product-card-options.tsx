@@ -1,10 +1,10 @@
-import { Image } from "@shopify/hydrogen";
-import { useThemeSettings } from "@weaverse/hydrogen";
+import { ShopifyImage } from "~/components/shopify-image";
+import { useThemeSettings } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import type {
   ProductCardFragment,
   ProductVariantFragment,
-} from "storefront-api.generated";
+} from "~/graphql/fragments";
 import { Button } from "~/components/button";
 import { Link } from "~/components/link";
 import { RevealUnderline } from "~/components/reveal-underline";
@@ -65,7 +65,7 @@ export function ProductCardOptions({
                     }}
                   >
                     {swatch?.image?.previewImage ? (
-                      <Image
+                      <ShopifyImage
                         data={swatch.image.previewImage}
                         className="h-full w-full rounded-full object-cover object-center"
                         width={200}

@@ -1,10 +1,10 @@
-import { flattenConnection } from "@shopify/hydrogen";
+import { flattenConnection, gql, type StorefrontApi } from "@shopify/hydrogen";
 import type { ProductSortKeys } from "@shopify/hydrogen/storefront-api-types";
 import { data, type LoaderFunctionArgs } from "react-router";
-import type { ApiAllProductsQuery } from "storefront-api.generated";
 import { PRODUCT_CARD_FRAGMENT } from "~/graphql/fragments";
 import { maybeFilterOutCombinedListingsQuery } from "~/utils/combined-listings";
 
+import { CACHE_LONG, CACHE_NONE } from "~/utils/cache";
 /**
  * Fetch a given set of products from the storefront API
  * @param count
@@ -69,7 +69,9 @@ export async function loader({
     .join(" ");
 
   try {
-    const result = await storefront.query<ApiAllProductsQuery>(
+    // Read rather than unwrapped: GraphQL errors are logged with the
+    // customer's token redacted and answered with an empty list.
+    const { data: result, errors } = await storefront.graphql(
       API_ALL_PRODUCTS_QUERY,
       {
         variables: {
@@ -78,19 +80,15 @@ export async function loader({
           reverse,
           sortKey,
           ...buyerVariables,
-          country: storefront.i18n.country,
-          language: storefront.i18n.language,
         },
-        cache: hasBuyerContext
-          ? storefront.CacheNone()
-          : storefront.CacheLong(),
+        cache: hasBuyerContext ? CACHE_NONE : CACHE_LONG,
       },
     );
 
-    if (result.errors?.length) {
+    if (errors?.length) {
       console.error("[api/products] Shopify GraphQL errors:", {
         hasBuyerContext,
-        messages: result.errors.map((error) =>
+        messages: errors.map((error) =>
           buyer?.customerAccessToken
             ? error.message.replaceAll(buyer.customerAccessToken, "[redacted]")
             : error.message,
@@ -99,7 +97,7 @@ export async function loader({
       return data({ products: [] });
     }
 
-    if (!result.products) {
+    if (!result?.products) {
       console.error("[api/products] Shopify response missing products:", {
         hasBuyerContext,
       });
@@ -116,7 +114,8 @@ export async function loader({
   }
 }
 
-const API_ALL_PRODUCTS_QUERY = `#graphql
+const API_ALL_PRODUCTS_QUERY = gql(
+  `
   query ApiAllProducts(
     $buyer: BuyerInput
     $query: String
@@ -132,5 +131,11 @@ const API_ALL_PRODUCTS_QUERY = `#graphql
       }
     }
   }
-  ${PRODUCT_CARD_FRAGMENT}
-` as const;
+`,
+  [PRODUCT_CARD_FRAGMENT],
+);
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type ApiAllProductsQuery = StorefrontApi.ResultOf<
+  typeof API_ALL_PRODUCTS_QUERY
+>;

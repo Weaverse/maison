@@ -1,7 +1,10 @@
 import { MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Tabs from "@radix-ui/react-tabs";
-import { useThemeSettings, useTranslation } from "@weaverse/hydrogen";
+import {
+  useThemeSettings,
+  useTranslation,
+} from "@weaverse/hydrogen/react-router";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useParams } from "react-router";
@@ -462,6 +465,23 @@ function KeywordsDisplay({
         }));
   let hasKeywords = keywords.length > 0;
   let railRef = useRef<HTMLDivElement>(null);
+  let contentRef = useRef<HTMLDivElement>(null);
+  let dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startScrollLeft: number;
+    moved: boolean;
+  } | null>(null);
+  let suppressClickRef = useRef(false);
+  let clickResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  let [dragging, setDragging] = useState(false);
+  let [scrollPosition, setScrollPosition] = useState({
+    left: 0,
+    width: 0,
+    viewport: 0,
+  });
+  let keywordList = keywords.map((item) => item.title).join("\u0000");
 
   // A mouse wheel reports movement on Y only, and this rail scrolls on X with
   // its scrollbar hidden — so on a desktop mouse there was no way to reach the
@@ -495,6 +515,117 @@ function KeywordsDisplay({
     // the suggestions that arrived a keystroke later scrolled nowhere.
   }, [hasKeywords]);
 
+  useEffect(() => {
+    let rail = railRef.current;
+    let content = contentRef.current;
+    if (!(hasKeywords && rail && content)) {
+      return;
+    }
+    // New suggestions start at the beginning. The indicator follows native
+    // scrolling, mouse dragging and changes to the drawer/content width.
+    rail.scrollLeft = 0;
+    function updateScrollPosition() {
+      setScrollPosition({
+        left: rail.scrollLeft,
+        width: rail.scrollWidth,
+        viewport: rail.clientWidth,
+      });
+    }
+    let observer = new ResizeObserver(updateScrollPosition);
+    observer.observe(rail);
+    observer.observe(content);
+    rail.addEventListener("scroll", updateScrollPosition, { passive: true });
+    updateScrollPosition();
+    return () => {
+      observer.disconnect();
+      rail.removeEventListener("scroll", updateScrollPosition);
+    };
+  }, [hasKeywords, keywordList]);
+
+  useEffect(() => {
+    return () => {
+      if (clickResetTimerRef.current) {
+        clearTimeout(clickResetTimerRef.current);
+      }
+    };
+  }, []);
+
+  function handlePointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    let rail = railRef.current;
+    if (
+      event.pointerType !== "mouse" ||
+      event.button !== 0 ||
+      !rail ||
+      rail.scrollWidth <= rail.clientWidth
+    ) {
+      return;
+    }
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startScrollLeft: rail.scrollLeft,
+      moved: false,
+    };
+  }
+
+  function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    let drag = dragRef.current;
+    let rail = railRef.current;
+    if (!drag || !rail || drag.pointerId !== event.pointerId) {
+      return;
+    }
+    let distance = event.clientX - drag.startX;
+    let verticalDistance = event.clientY - drag.startY;
+    if (
+      !drag.moved &&
+      Math.abs(verticalDistance) > 4 &&
+      Math.abs(verticalDistance) > Math.abs(distance)
+    ) {
+      dragRef.current = null;
+      return;
+    }
+    if (
+      !drag.moved &&
+      Math.abs(distance) > 4 &&
+      Math.abs(distance) >= Math.abs(verticalDistance)
+    ) {
+      drag.moved = true;
+      rail.setPointerCapture(event.pointerId);
+      setDragging(true);
+    }
+    if (drag.moved) {
+      event.preventDefault();
+      rail.scrollLeft = drag.startScrollLeft - distance;
+    }
+  }
+
+  function stopDragging(event: React.PointerEvent<HTMLDivElement>) {
+    let drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return;
+    }
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    if (drag.moved) {
+      suppressClickRef.current = true;
+      clickResetTimerRef.current = setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+    }
+    dragRef.current = null;
+    setDragging(false);
+  }
+
+  let hasOverflow = scrollPosition.width > scrollPosition.viewport + 1;
+  let thumbWidth = hasOverflow
+    ? (scrollPosition.viewport / scrollPosition.width) * 100
+    : 100;
+  let thumbLeft = hasOverflow
+    ? (scrollPosition.left / scrollPosition.width) * 100
+    : 0;
+
   if (!hasKeywords) {
     return null;
   }
@@ -503,26 +634,60 @@ function KeywordsDisplay({
     // One row that scrolls sideways rather than wrapping: the suggestions grow
     // with whatever the shopper has typed, and a second line pushed the results
     // down the panel. `hidden-scroll` keeps the rail itself out of sight.
-    <div
-      ref={railRef}
-      className="hidden-scroll mt-3 flex gap-4 overflow-x-auto"
-    >
-      {keywords.map((item) => (
-        <button
-          key={item.title}
-          type="button"
-          onClick={() => onKeywordClick(item.title)}
-          className="shrink-0 whitespace-nowrap text-sm"
-        >
-          <RevealUnderline>
-            <span
-              dangerouslySetInnerHTML={{
-                __html: item.styledTitle || item.title,
-              }}
-            />
-          </RevealUnderline>
-        </button>
-      ))}
+    <div className="mt-3">
+      <div
+        ref={railRef}
+        className={cn(
+          "hidden-scroll overflow-x-auto overflow-y-hidden select-none",
+          hasOverflow && (dragging ? "cursor-grabbing" : "cursor-grab"),
+        )}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={(event) => {
+          if (
+            dragRef.current?.pointerId === event.pointerId &&
+            !dragRef.current.moved
+          ) {
+            dragRef.current = null;
+          }
+        }}
+        onPointerUp={stopDragging}
+        onPointerCancel={stopDragging}
+        onClickCapture={(event) => {
+          if (suppressClickRef.current) {
+            event.preventDefault();
+            event.stopPropagation();
+            suppressClickRef.current = false;
+          }
+        }}
+      >
+        <div ref={contentRef} className="flex w-max gap-4">
+          {keywords.map((item) => (
+            <button
+              key={item.title}
+              type="button"
+              onClick={() => onKeywordClick(item.title)}
+              className="shrink-0 whitespace-nowrap text-sm"
+            >
+              <RevealUnderline>
+                <span
+                  dangerouslySetInnerHTML={{
+                    __html: item.styledTitle || item.title,
+                  }}
+                />
+              </RevealUnderline>
+            </button>
+          ))}
+        </div>
+      </div>
+      {hasOverflow && (
+        <div aria-hidden="true" className="relative mt-2 h-0.5 bg-line-subtle">
+          <div
+            className="absolute top-0 h-full bg-line"
+            style={{ width: `${thumbWidth}%`, left: `${thumbLeft}%` }}
+          />
+        </div>
+      )}
     </div>
   );
 }

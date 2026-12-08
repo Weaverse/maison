@@ -1,18 +1,20 @@
 import { HandbagSimpleIcon, XIcon } from "@phosphor-icons/react";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as VisuallyHidden from "@radix-ui/react-visually-hidden";
-import { useThemeSettings, useTranslation } from "@weaverse/hydrogen";
+import {
+  useThemeSettings,
+  useTranslation,
+} from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
-import { Await, useFetcher, useRouteLoaderData } from "react-router";
-import type { ProductQuery } from "storefront-api.generated";
+import { useFetcher } from "react-router";
+import type { ProductQuery } from "~/graphql/queries";
 import { Button } from "~/components/button";
 import { B2BPricingProvider } from "~/components/cart/b2b-cart-pricing";
 import { Link } from "~/components/link";
 import { ProductMedia } from "~/components/product/product-media";
 import { useSelectedLocale } from "~/hooks/use-locale";
 import { usePrefixPathWithLocale } from "~/hooks/use-prefix-path-with-locale";
-import type { RootLoader } from "~/root";
 import {
   VARIANT_GRID_DESKTOP,
   VARIANT_GRID_DESKTOP_COMPACT,
@@ -37,7 +39,6 @@ export function QuickShop({
   const { t } = useTranslation();
   const { bundleBadgeColor } = useThemeSettings();
   const { product } = data || {};
-  const rootData = useRouteLoaderData<RootLoader>("root");
 
   const variants = product?.variants?.nodes || [];
   const firstImage = product?.media?.nodes?.[0];
@@ -179,34 +180,28 @@ export function QuickShop({
               </div>
             </div>
           )}
-          <Await resolve={rootData?.cart}>
-            {(resolvedCart) => (
-              // Same prices as the product page's own variant list. Without
-              // this the dialog falls back to Shopify's retail figures while
-              // the page behind it shows the buyer's wholesale ones.
-              <B2BPricingProvider cart={resolvedCart}>
-                <div className="space-y-10 md:space-y-6">
-                  {variants.map((variant) => (
-                    <VariantRow
-                      key={variant.id}
-                      variant={variant}
-                      cart={resolvedCart}
-                      productId={product.id}
-                      sellingPlanGroups={sellingPlanGroups}
-                    />
-                  ))}
-                </div>
-                <div className="sticky bottom-0 bg-background pb-6 px-6 md:pb-10 md:px-10 -mx-6 md:-mx-10 -mb-6 md:-mb-10">
-                  <Subtotal
-                    cart={resolvedCart}
-                    variants={variants}
-                    productId={product.id}
-                    hasPurchaseMethod={sellingPlanGroups?.nodes?.length > 0}
-                  />
-                </div>
-              </B2BPricingProvider>
-            )}
-          </Await>
+          {/* Same prices as the product page's own variant list. Without
+              this the dialog falls back to Shopify's retail figures while the
+              page behind it shows the buyer's wholesale ones. */}
+          <B2BPricingProvider>
+            <div className="space-y-10 md:space-y-6">
+              {variants.map((variant) => (
+                <VariantRow
+                  key={variant.id}
+                  variant={variant}
+                  productId={product.id}
+                  sellingPlanGroups={sellingPlanGroups}
+                />
+              ))}
+            </div>
+            <div className="sticky bottom-0 bg-background pb-6 px-6 md:pb-10 md:px-10 -mx-6 md:-mx-10 -mb-6 md:-mb-10">
+              <Subtotal
+                variants={variants}
+                productId={product.id}
+                hasPurchaseMethod={sellingPlanGroups?.nodes?.length > 0}
+              />
+            </div>
+          </B2BPricingProvider>
         </div>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import type { SellingPlanGroupFragment } from "storefront-api.generated";
+import type { SellingPlanGroupFragment } from "~/graphql/fragments";
 
 type SellingPlan = SellingPlanGroupFragment["sellingPlans"]["nodes"][number];
 

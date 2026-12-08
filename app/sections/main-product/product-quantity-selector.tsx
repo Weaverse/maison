@@ -1,4 +1,7 @@
-import { createSchema, type HydrogenComponentProps } from "@weaverse/hydrogen";
+import {
+  createSchema,
+  type WeaverseComponentProps,
+} from "@weaverse/hydrogen/react-router";
 import { useLoaderData } from "react-router";
 import { create } from "zustand";
 import { Quantity } from "~/components/product/quantity";
@@ -13,7 +16,7 @@ export const useProductQtyStore = create<{
   setQuantity: (qty: number) => set({ quantity: qty }),
 }));
 
-interface ProductQuantitySelectorProps extends HydrogenComponentProps {
+interface ProductQuantitySelectorProps extends WeaverseComponentProps {
   ref: React.Ref<HTMLDivElement>;
   labelText: string;
 }

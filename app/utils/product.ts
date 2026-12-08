@@ -1,11 +1,13 @@
-import type { MappedProductOptions, Storefront } from "@shopify/hydrogen";
+import { gql, type StorefrontApi } from "@shopify/hydrogen";
+import type { MappedProductOptions } from "~/utils/product-options";
+import type { Storefront } from "~/.server/storefront";
 import type { MoneyV2 } from "@shopify/hydrogen/storefront-api-types";
-import type { ProductRecommendationsQuery } from "storefront-api.generated";
 import invariant from "tiny-invariant";
 import { PRODUCT_CARD_FRAGMENT } from "~/graphql/fragments";
-import type { I18nLocale } from "~/types/locale";
 import { maybeFilterOutCombinedListingsQuery } from "~/utils/combined-listings";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { unwrapStorefront } from "~/utils/storefront";
 export function isNewArrival(date: string, daysOld = 30) {
   return (
     new Date(date).valueOf() >
@@ -21,21 +23,21 @@ export function isDiscounted(price: MoneyV2, compareAtPrice: MoneyV2) {
 }
 
 export async function getRecommendedProducts(
-  storefront: Storefront<I18nLocale>,
+  storefront: Storefront,
   productId: string,
   buyerVariables: { buyer?: any } = {},
 ) {
-  const products = await storefront.query<ProductRecommendationsQuery>(
-    RECOMMENDED_PRODUCTS_QUERY,
-    {
+  const products = await storefront
+    .graphql(RECOMMENDED_PRODUCTS_QUERY, {
       variables: {
         productId,
         count: 12,
         query: maybeFilterOutCombinedListingsQuery,
         ...buyerVariables,
       },
-    },
-  );
+      cache: CACHE_DEFAULT,
+    })
+    .then(unwrapStorefront);
 
   invariant(products, "No data returned from Shopify API");
 
@@ -54,7 +56,8 @@ export async function getRecommendedProducts(
   return { nodes: mergedProducts };
 }
 
-const RECOMMENDED_PRODUCTS_QUERY = `#graphql
+const RECOMMENDED_PRODUCTS_QUERY = gql(
+  `
   query productRecommendations(
     $buyer: BuyerInput
     $productId: ID!
@@ -72,8 +75,9 @@ const RECOMMENDED_PRODUCTS_QUERY = `#graphql
       }
     }
   }
-  ${PRODUCT_CARD_FRAGMENT}
-` as const;
+`,
+  [PRODUCT_CARD_FRAGMENT],
+);
 
 export function hasOnlyDefaultVariant(
   productOptions: MappedProductOptions[] = [],
@@ -87,3 +91,8 @@ export function hasOnlyDefaultVariant(
   }
   return false;
 }
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type ProductRecommendationsQuery = StorefrontApi.ResultOf<
+  typeof RECOMMENDED_PRODUCTS_QUERY
+>;

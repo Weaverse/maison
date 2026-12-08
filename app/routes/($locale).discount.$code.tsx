@@ -1,4 +1,6 @@
-import { type LoaderFunctionArgs, redirect } from "react-router";
+import type { LoaderFunctionArgs } from "react-router";
+import { applyDiscountFromUrl } from "~/.server/cart";
+import { safeRedirectPath } from "~/utils/cart";
 
 /**
  * Automatically applies a discount found on the url
@@ -13,37 +15,30 @@ import { type LoaderFunctionArgs, redirect } from "react-router";
  * @preserve
  */
 export async function loader({ request, context, params }: LoaderFunctionArgs) {
-  const { cart } = context;
-  // N.B. This route will probably be removed in the future.
+  const { storefront, customerAccount, cart } = context;
   const { code } = params;
 
   const url = new URL(request.url);
   const searchParams = new URLSearchParams(url.search);
-  let redirectParam =
-    searchParams.get("redirect") || searchParams.get("return_to") || "/";
-
-  if (redirectParam.includes("//")) {
-    // Avoid redirecting to external URLs to prevent phishing attacks
-    redirectParam = "/";
-  }
-
+  // Same-origin paths only: `//host` and `/\host` lead off the site.
+  const redirectParam = safeRedirectPath(
+    searchParams.get("redirect") || searchParams.get("return_to"),
+    "/",
+  );
   searchParams.delete("redirect");
   searchParams.delete("return_to");
-
-  const redirectUrl = `${redirectParam}?${searchParams}`;
+  const query = searchParams.toString();
+  const location = query
+    ? `${redirectParam}${redirectParam.includes("?") ? "&" : "?"}${query}`
+    : redirectParam;
 
   if (!code) {
-    return redirect(redirectUrl);
+    return new Response(null, { status: 303, headers: { Location: location } });
   }
-
-  const result = await cart.updateDiscountCodes([code]);
-  const headers = cart.setCartId(result.cart.id);
-
-  // Using set-cookie on a 303 redirect will not work if the domain origin have port number (:3000)
-  // If there is no cart id and a new cart id is created in the progress, it will not be set in the cookie
-  // on localhost:3000
-  return redirect(redirectUrl, {
-    status: 303,
-    headers,
-  });
+  // Applied to the cart, or a cart created with it; refused or unanswered,
+  // answered as such (see `applyDiscountFromUrl`).
+  return applyDiscountFromUrl(
+    { request, storefront, customerAccount, cart },
+    { code, location },
+  );
 }

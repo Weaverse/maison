@@ -1,6 +1,7 @@
 import { CaretDownIcon, CaretUpIcon, CheckIcon } from "@phosphor-icons/react";
 import * as Select from "@radix-ui/react-select";
-import { Image, type MappedProductOptions } from "@shopify/hydrogen";
+import type { MappedProductOptions } from "~/utils/product-options";
+import { ShopifyImage } from "~/components/shopify-image";
 import type { ButtonHTMLAttributes } from "react";
 import { useNavigate } from "react-router";
 import Link, { type LinkProps } from "~/components/link";
@@ -223,7 +224,7 @@ function OptionValue({
         )}
       >
         {swatch?.image?.previewImage ? (
-          <Image
+          <ShopifyImage
             data={swatch.image.previewImage}
             className="h-full w-full object-cover object-center"
             width={200}
@@ -286,7 +287,7 @@ function OptionValue({
         )}
       >
         {firstSelectableVariant?.image ? (
-          <Image
+          <ShopifyImage
             data={firstSelectableVariant?.image}
             sizes="auto"
             width={200}

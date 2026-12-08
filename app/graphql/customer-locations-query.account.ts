@@ -1,3 +1,4 @@
+import { gql } from "@shopify/hydrogen/customer-account";
 import type {
   Company,
   CompanyAddress,
@@ -6,7 +7,8 @@ import type {
 } from "@shopify/hydrogen/customer-account-api-types";
 
 // NOTE: https://shopify.dev/docs/api/customer/latest/objects/Customer
-export const CUSTOMER_LOCATIONS_QUERY = `#graphql
+export const CUSTOMER_LOCATIONS_QUERY = gql(
+  `
   query CustomerLocations {
     customer {
       id
@@ -37,7 +39,8 @@ export const CUSTOMER_LOCATIONS_QUERY = `#graphql
       }
     }
   }
-` as const;
+`,
+);
 
 export type CustomerCompanyLocation = Pick<CompanyLocation, "name" | "id"> & {
   shippingAddress?:

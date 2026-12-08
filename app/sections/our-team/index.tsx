@@ -1,12 +1,14 @@
+import { gql, type StorefrontApi } from "@shopify/hydrogen";
 import {
-  type ComponentLoaderArgs,
+  type WeaverseComponentLoaderArgs,
   createSchema,
   type WeaverseMetaObject,
-} from "@weaverse/hydrogen";
-import type { OurTeamQuery } from "storefront-api.generated";
+} from "@weaverse/hydrogen/react-router";
 import { backgroundInputs } from "~/components/background-image";
 import { layoutInputs, Section, type SectionProps } from "~/components/section";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { unwrapStorefront } from "~/utils/storefront";
 type OurTeamData = {
   metaobject: WeaverseMetaObject;
   membersCount: number;
@@ -27,22 +29,27 @@ function OurTeam(props: OurTeamProps) {
   );
 }
 
-export const loader = async (args: ComponentLoaderArgs<OurTeamData>) => {
+export const loader = async (
+  args: WeaverseComponentLoaderArgs<OurTeamData>,
+) => {
   const { weaverse, data } = args;
   const { storefront } = weaverse;
   const { metaobject, membersCount } = data;
   if (metaobject) {
-    return await storefront.query<OurTeamQuery>(OUR_TEAM_QUERY, {
-      variables: {
-        type: metaobject.handle,
-        first: membersCount,
-      },
-    });
+    return await storefront
+      .graphql(OUR_TEAM_QUERY, {
+        variables: {
+          type: metaobject.handle,
+          first: membersCount,
+        },
+        cache: CACHE_DEFAULT,
+      })
+      .then(unwrapStorefront);
   }
   return null;
 };
 
-const OUR_TEAM_QUERY = `#graphql
+const OUR_TEAM_QUERY = gql(`
   query OurTeam ($type: String!, $first: Int) {
     metaobjects(type: $type, first: $first) {
       nodes {
@@ -68,7 +75,7 @@ const OUR_TEAM_QUERY = `#graphql
       }
     }
   }
-`;
+`);
 
 export const schema = createSchema({
   type: "our-team",
@@ -123,3 +130,6 @@ export const schema = createSchema({
 });
 
 export default OurTeam;
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type OurTeamQuery = StorefrontApi.ResultOf<typeof OUR_TEAM_QUERY>;

@@ -1,8 +1,11 @@
-import { createSchema, type HydrogenComponentProps } from "@weaverse/hydrogen";
+import {
+  createSchema,
+  type WeaverseComponentProps,
+} from "@weaverse/hydrogen/react-router";
 import { useLoaderData } from "react-router";
 import type { loader as productRouteLoader } from "~/routes/($locale).products.$productHandle";
 
-interface ProductSummaryProps extends HydrogenComponentProps {
+interface ProductSummaryProps extends WeaverseComponentProps {
   ref: React.Ref<HTMLDivElement>;
 }
 

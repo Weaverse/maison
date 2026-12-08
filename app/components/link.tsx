@@ -1,9 +1,9 @@
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   type InspectorGroup,
   useThemeSettings,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import { cva, type VariantProps } from "class-variance-authority";
 import type { HTMLAttributes } from "react";
 import {
@@ -92,7 +92,7 @@ export interface LinkData
 export interface LinkProps
   extends
     HTMLAttributes<HTMLAnchorElement>,
-    Partial<Omit<HydrogenComponentProps, "children">>,
+    Partial<Omit<WeaverseComponentProps, "children">>,
     LinkData {
   ref?: React.Ref<HTMLAnchorElement>;
 }

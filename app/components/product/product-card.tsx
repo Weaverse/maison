@@ -1,13 +1,16 @@
-import { Money, mapSelectedProductOptionToObject } from "@shopify/hydrogen";
+import { mapSelectedProductOptionToObject } from "~/utils/product-options";
 import type { MoneyV2 } from "@shopify/hydrogen/storefront-api-types";
-import { useThemeSettings, useTranslation } from "@weaverse/hydrogen";
+import {
+  useThemeSettings,
+  useTranslation,
+} from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { useState } from "react";
 import { useViewTransitionState } from "react-router";
 import type {
   ProductCardFragment,
   ProductVariantFragment,
-} from "storefront-api.generated";
+} from "~/graphql/fragments";
 import { Image } from "~/components/image";
 import { Link } from "~/components/link";
 import { RevealUnderline } from "~/components/reveal-underline";
@@ -26,6 +29,7 @@ import {
 import { ProductCardOptions } from "./product-card-options";
 import { QuickShopTrigger } from "./quick-shop";
 import { VariantPrices } from "./variant-prices";
+import { Money } from "~/components/money";
 
 export function ProductCard({
   product,
@@ -227,14 +231,14 @@ export function ProductCard({
           )}
         >
           {placeholder ? (
-            <span className="pb-1 font-semibold line-clamp-2 leading-normal">
+            <span className="-mx-0.5 px-0.5 pb-1 font-semibold line-clamp-2 leading-normal">
               {product.title}
             </span>
           ) : (
             <Link
               to={`/products/${product.handle}?${params.toString()}`}
               prefetch="intent"
-              className="pb-1 font-semibold line-clamp-2"
+              className="-mx-0.5 px-0.5 pb-1 font-semibold line-clamp-2"
             >
               <RevealUnderline className="leading-normal group-hover:bg-size-[100%_1px]">
                 {product.title}

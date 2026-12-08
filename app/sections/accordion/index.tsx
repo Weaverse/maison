@@ -1,4 +1,4 @@
-import type { HydrogenComponentSchema } from "@weaverse/hydrogen";
+import type { WeaverseComponentSchema } from "@weaverse/hydrogen/react-router";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
 import clsx from "clsx";
@@ -44,7 +44,7 @@ const AccordionSection = (props: AccordionSectionProps) => {
 
 export default AccordionSection;
 
-export const schema: HydrogenComponentSchema = {
+export const schema: WeaverseComponentSchema = {
   type: "accordion",
   title: "Accordion",
   settings: [

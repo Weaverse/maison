@@ -1,5 +1,5 @@
 import { ArrowLeftIcon, ArrowRightIcon, XIcon } from "@phosphor-icons/react";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import { useState } from "react";
 import { Button } from "~/components/button";
 import { Image } from "~/components/image";

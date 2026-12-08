@@ -1,14 +1,11 @@
 import { FunnelXIcon } from "@phosphor-icons/react";
-import { Pagination } from "@shopify/hydrogen";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { useEffect } from "react";
 import { useInView } from "react-intersection-observer";
 import { useLoaderData, useNavigate } from "react-router";
-import type {
-  CollectionQuery,
-  ProductCardFragment,
-} from "storefront-api.generated";
+import type { CollectionQuery } from "~/routes/($locale).collections.$collectionHandle";
+import type { ProductCardFragment } from "~/graphql/fragments";
 import { variants } from "~/components/link";
 import { ProductCard } from "~/components/product/product-card";
 import { cn } from "~/utils/cn";
@@ -17,6 +14,7 @@ import {
   isCombinedListing,
 } from "~/utils/combined-listings";
 import type { AppliedFilter } from "~/utils/filter";
+import { Pagination } from "~/components/pagination";
 import { AppliedFilters } from "./applied-filters";
 
 export function ProductsPagination({

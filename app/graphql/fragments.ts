@@ -1,4 +1,5 @@
-export const PRODUCT_VARIANT_FRAGMENT = `#graphql
+import { gql, type StorefrontApi } from "@shopify/hydrogen";
+export const PRODUCT_VARIANT_FRAGMENT = gql(`
   fragment ProductVariant on ProductVariant {
     id
     availableForSale
@@ -69,9 +70,10 @@ export const PRODUCT_VARIANT_FRAGMENT = `#graphql
       }
     }
   }
-` as const;
+`);
 
-export const PRODUCT_OPTION_FRAGMENT = `#graphql
+export const PRODUCT_OPTION_FRAGMENT = gql(
+  `
   fragment ProductOption on ProductOption {
     name
     optionValues {
@@ -90,10 +92,12 @@ export const PRODUCT_OPTION_FRAGMENT = `#graphql
       }
     }
   }
-  ${PRODUCT_VARIANT_FRAGMENT}
-` as const;
+`,
+  [PRODUCT_VARIANT_FRAGMENT],
+);
 
-export const PRODUCT_CARD_FRAGMENT = `#graphql
+export const PRODUCT_CARD_FRAGMENT = gql(
+  `
   fragment ProductCard on Product {
     id
     title
@@ -144,10 +148,11 @@ export const PRODUCT_CARD_FRAGMENT = `#graphql
       }
     }
   }
-  ${PRODUCT_OPTION_FRAGMENT}
-`;
+`,
+  [PRODUCT_OPTION_FRAGMENT],
+);
 
-export const MEDIA_FRAGMENT = `#graphql
+export const MEDIA_FRAGMENT = gql(`
   fragment Media on Media {
     __typename
     mediaContentType
@@ -188,9 +193,9 @@ export const MEDIA_FRAGMENT = `#graphql
       host
     }
   }
-` as const;
+`);
 
-export const SELLING_PLAN_FRAGMENT = `#graphql
+export const SELLING_PLAN_FRAGMENT = gql(`
   fragment SellingPlanMoney on MoneyV2 {
     amount
     currencyCode
@@ -225,9 +230,10 @@ export const SELLING_PLAN_FRAGMENT = `#graphql
       }
     }
   }
-` as const;
+`);
 
-export const SELLING_PLAN_GROUP_FRAGMENT = `#graphql
+export const SELLING_PLAN_GROUP_FRAGMENT = gql(
+  `
   fragment SellingPlanGroup on SellingPlanGroup {
     name
     options {
@@ -240,5 +246,26 @@ export const SELLING_PLAN_GROUP_FRAGMENT = `#graphql
       }
     }
   }
-  ${SELLING_PLAN_FRAGMENT}
-` as const;
+`,
+  [SELLING_PLAN_FRAGMENT],
+);
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type MediaFragment = StorefrontApi.ResultOf<typeof MEDIA_FRAGMENT>;
+export type Media_MediaImage_Fragment = Extract<
+  MediaFragment,
+  { __typename: "MediaImage" }
+>;
+export type Media_Video_Fragment = Extract<
+  MediaFragment,
+  { __typename: "Video" }
+>;
+export type ProductCardFragment = StorefrontApi.ResultOf<
+  typeof PRODUCT_CARD_FRAGMENT
+>;
+export type ProductVariantFragment = StorefrontApi.ResultOf<
+  typeof PRODUCT_VARIANT_FRAGMENT
+>;
+export type SellingPlanGroupFragment = StorefrontApi.ResultOf<
+  typeof SELLING_PLAN_GROUP_FRAGMENT
+>;

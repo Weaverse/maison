@@ -1,22 +1,23 @@
 import { TagIcon } from "@phosphor-icons/react";
-import { Money } from "@shopify/hydrogen";
 import type { MoneyV2 } from "@shopify/hydrogen/storefront-api-types";
 import {
-  type ComponentLoaderArgs,
+  type WeaverseComponentLoaderArgs,
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   IMAGES_PLACEHOLDERS,
   useTranslation,
   type WeaverseImage,
   type WeaverseProduct,
-} from "@weaverse/hydrogen";
-import type { ProductQuery } from "storefront-api.generated";
+} from "@weaverse/hydrogen/react-router";
 import { Image } from "~/components/image";
 import { Link } from "~/components/link";
 import { PRODUCT_QUERY } from "~/graphql/queries";
 import { cn } from "~/utils/cn";
 import { isDiscounted } from "~/utils/product";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { unwrapStorefront } from "~/utils/storefront";
+import { Money } from "~/components/money";
 interface ImageWithProductCardData {
   product?: WeaverseProduct;
   backgroundImage?: WeaverseImage | string;
@@ -43,7 +44,7 @@ function resolveImage(value?: WeaverseImage | string) {
 
 interface ImageWithProductCardProps
   extends
-    HydrogenComponentProps<Awaited<ReturnType<typeof loader>>>,
+    WeaverseComponentProps<Awaited<ReturnType<typeof loader>>>,
     ImageWithProductCardData {
   ref?: React.Ref<HTMLElement>;
 }
@@ -190,24 +191,22 @@ export default function ImageWithProductCard(props: ImageWithProductCardProps) {
 }
 
 export const loader = async (
-  args: ComponentLoaderArgs<ImageWithProductCardData>,
+  args: WeaverseComponentLoaderArgs<ImageWithProductCardData>,
 ) => {
   const { weaverse, data } = args;
   if (!data?.product?.handle) {
     return null;
   }
 
-  const { product } = await weaverse.storefront.query<ProductQuery>(
-    PRODUCT_QUERY,
-    {
+  const { product } = await weaverse.storefront
+    .graphql(PRODUCT_QUERY, {
       variables: {
         handle: data.product.handle,
         selectedOptions: [],
-        language: weaverse.storefront.i18n.language,
-        country: weaverse.storefront.i18n.country,
       },
-    },
-  );
+      cache: CACHE_DEFAULT,
+    })
+    .then(unwrapStorefront);
 
   return { product };
 };

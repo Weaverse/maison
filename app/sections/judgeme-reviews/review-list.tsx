@@ -4,7 +4,10 @@ import {
   CaretLeftIcon,
   CaretRightIcon,
 } from "@phosphor-icons/react";
-import { createSchema, type HydrogenComponentProps } from "@weaverse/hydrogen";
+import {
+  createSchema,
+  type WeaverseComponentProps,
+} from "@weaverse/hydrogen/react-router";
 import { useEffect } from "react";
 import { cn } from "~/utils/cn";
 import { useJudgemeStore } from ".";
@@ -125,7 +128,7 @@ export function ReviewsPagination() {
 }
 
 interface ReviewListProps
-  extends HydrogenComponentProps, Omit<ReviewItemProps, "review"> {
+  extends WeaverseComponentProps, Omit<ReviewItemProps, "review"> {
   ref: React.Ref<HTMLDivElement>;
   reviewsPerPage?: number;
 }

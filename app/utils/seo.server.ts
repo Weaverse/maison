@@ -1,4 +1,3 @@
-import type { SeoConfig } from "@shopify/hydrogen";
 import type {
   Article,
   Blog,
@@ -9,7 +8,9 @@ import type {
   ShopPolicy,
 } from "@shopify/hydrogen/storefront-api-types";
 import type { BreadcrumbList, CollectionPage, Offer } from "schema-dts";
-import type { ProductQuery, ShopFragment } from "storefront-api.generated";
+import type { ProductQuery } from "~/graphql/queries";
+import type { ShopFragment } from "~/utils/root.server";
+import { type SeoConfig } from "~/utils/seo-meta";
 
 function root({
   shop,
@@ -23,6 +24,8 @@ function root({
     titleTemplate: "%s | Weaverse Hydrogen Demo Store",
     description: truncate(shop?.description ?? ""),
     handle: "@weaverse",
+    type: "website",
+    siteName: shop?.name,
     url,
     robots: {
       noIndex: false,
@@ -69,10 +72,13 @@ function home(): SeoConfig {
 function productJsonLd({
   product: productData,
   selectedVariant,
+  imageUrl,
   url,
 }: {
   product: ProductQuery["product"];
   selectedVariant: ProductQuery["product"]["selectedOrFirstAvailableVariant"];
+  /** The same image the share tags use; omitted from JSON-LD when absent. */
+  imageUrl: string | undefined;
   url: Request["url"];
 }): SeoConfig["jsonLd"] {
   const origin = new URL(url).origin;
@@ -145,7 +151,7 @@ function productJsonLd({
         name: productData.vendor,
       },
       description,
-      image: [selectedVariant?.image?.url ?? ""],
+      ...(imageUrl ? { image: [imageUrl] } : {}),
       name: productData.title,
       offers,
       sku: selectedVariant?.sku ?? "",
@@ -165,11 +171,20 @@ function product({
     productData?.seo?.description ?? productData?.description ?? "",
   );
   const selectedVariant = productData?.selectedOrFirstAvailableVariant;
+  // The canonical URL drops variant params, so share the product's featured
+  // image, falling back to the variant's when the product has none.
+  const image = productData?.featuredImage ?? selectedVariant?.image;
   return {
     title: productData?.seo?.title ?? productData?.title,
     description,
-    media: selectedVariant?.image,
-    jsonLd: productJsonLd({ product: productData, selectedVariant, url }),
+    type: "product",
+    media: image,
+    jsonLd: productJsonLd({
+      product: productData,
+      selectedVariant,
+      imageUrl: image?.url ?? undefined,
+      url,
+    }),
   };
 }
 
@@ -330,6 +345,7 @@ function article({
     title: articleData?.seo?.title ?? articleData?.title,
     description: truncate(articleData?.seo?.description ?? ""),
     titleTemplate: "%s | Journal",
+    type: "article",
     url,
     media: {
       type: "image",

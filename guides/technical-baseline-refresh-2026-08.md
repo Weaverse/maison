@@ -5,7 +5,7 @@ retaining its theme-specific integrations and flat-route layout.
 
 ## Baseline
 
-- Node.js `>=22.12.0`
+- Node.js `^22.18.0 || ^24.11.0`
 - Hydrogen `2026.4.5`
 - React Router `7.16.0`
 - React and React DOM `19.2.8`

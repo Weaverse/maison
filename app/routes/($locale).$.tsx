@@ -1,4 +1,4 @@
-import { getWeaverseSeoMeta } from "@weaverse/hydrogen";
+import { getWeaverseSeoMeta } from "@weaverse/hydrogen/react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { validateWeaverseData, WeaverseContent } from "~/weaverse";
 

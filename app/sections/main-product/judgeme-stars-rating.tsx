@@ -1,8 +1,8 @@
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   useTranslation,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
 import { useInView } from "react-intersection-observer";
@@ -14,7 +14,7 @@ import type { RootLoader } from "~/root";
 import type { loader as productRouteLoader } from "~/routes/($locale).products.$productHandle";
 import type { JudgemeStarsRatingData } from "~/types/judgeme";
 
-interface JudgemeStarsRatingProps extends Partial<HydrogenComponentProps> {
+interface JudgemeStarsRatingProps extends Partial<WeaverseComponentProps> {
   ref?: React.Ref<HTMLDivElement>;
   productHandle?: string;
   onClickEvent?: "do-nothing" | "scroll-to-section";

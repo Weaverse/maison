@@ -5,17 +5,24 @@ import {
   XIcon,
 } from "@phosphor-icons/react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { CartForm, Money, type OptimisticCart } from "@shopify/hydrogen";
 import type { CurrencyCode } from "@shopify/hydrogen/storefront-api-types";
-import { useThemeSettings, useTranslation } from "@weaverse/hydrogen";
+import {
+  useThemeSettings,
+  useTranslation,
+} from "@weaverse/hydrogen/react-router";
 import { useState } from "react";
-import { useFetcher } from "react-router";
-import type { CartApiQueryFragment } from "storefront-api.generated";
 import { Button } from "~/components/button";
 import { useB2BPricing } from "~/components/cart/b2b-cart-pricing";
-import { useLineRemovePending } from "~/components/cart/line-remove";
+import {
+  type CartData,
+  postCartEndpoint,
+  useCart,
+  useCartActions,
+  useCartForm,
+  useCartMutating,
+} from "~/components/cart/cart-store";
 import { Skeleton } from "~/components/skeleton";
-import { usePrefixPathWithLocale } from "~/hooks/use-prefix-path-with-locale";
+import { CART_GIFT_CARDS_PATH } from "~/utils/cart";
 import { getCartDiscounts } from "~/utils/cart-discounts";
 import { cn } from "~/utils/cn";
 import {
@@ -23,6 +30,7 @@ import {
   GiftCardDialog,
   NoteDialog,
 } from "./cart-summary-actions";
+import { Money } from "~/components/money";
 
 type Layouts = "page" | "drawer";
 
@@ -79,11 +87,10 @@ export function CartSummary({
   children = null,
 }: {
   children?: React.ReactNode;
-  cart: OptimisticCart<CartApiQueryFragment>;
+  cart: CartData;
   layout: Layouts;
 }) {
   const { t } = useTranslation();
-  const cartAction = usePrefixPathWithLocale("/cart");
   const {
     enableCartNote,
     cartNoteButtonText,
@@ -93,18 +100,12 @@ export function CartSummary({
     giftCardButtonText,
   } = useThemeSettings();
 
-  const [removingDiscountCode, setRemovingDiscountCode] = useState<
-    string | null
-  >(null);
+  // Gift cards change through the theme's own endpoint, outside the store's
+  // pending state, so the summary tracks that one request itself.
   const [removingGiftCard, setRemovingGiftCard] = useState<string | null>(null);
-  const dcApplyFetcher = useFetcher({ key: "discount-code-apply" });
-  const dcRemoveFetcher = useFetcher({ key: "discount-code-remove" });
-  const gcRemoveFetcher = useFetcher({ key: "gift-card-remove" });
-  // Each line removes through a fetcher of its own, held open elsewhere; see
-  // `line-remove.tsx`. All this needs to know is whether any of them is busy.
-  const lineRemovePending = useLineRemovePending();
+  const cartMutating = useCartMutating();
 
-  const { cost, discountCodes, isOptimistic, appliedGiftCards, note } = cart;
+  const { cost, discountCodes, appliedGiftCards, note } = cart;
 
   // On the cart page the discount code moved into its own card below the
   // summary, so only the drawer still triggers the dialog from here.
@@ -115,7 +116,11 @@ export function CartSummary({
     enableGiftCard,
   ].filter(Boolean).length;
 
-  const { state: b2bState } = useB2BPricing();
+  const {
+    state: b2bState,
+    awaitingB2BPrices: b2bAwaiting,
+    stale: b2bStale,
+  } = useB2BPricing();
   const { total: discountTotal, lineLevel } = getCartDiscounts(cart);
   // `cost.subtotalAmount` is already net of line-level discounts, so a code
   // scoped to specific products would otherwise be subtracted twice. Adding
@@ -123,8 +128,11 @@ export function CartSummary({
   // Subtotal - Discount = Total for cart-level and line-level codes alike.
   const subtotalValue = Number(cost?.subtotalAmount?.amount || 0) + lineLevel;
   const totalValue = Number(cost?.totalAmount?.amount || 0);
-  const shopifySubtotal = cost?.subtotalAmount
+  const shopifySubtotal = cost?.subtotalAmount?.currencyCode
     ? { ...cost.subtotalAmount, amount: String(subtotalValue) }
+    : null;
+  const shopifyTotal = cost?.totalAmount?.currencyCode
+    ? cost.totalAmount
     : null;
 
   // When B2Bridge prices the cart it owns every money figure in this summary.
@@ -152,20 +160,18 @@ export function CartSummary({
   const b2bSilent = b2bState?.status === "unavailable";
   const noMoneyLabel = b2bSilent ? "\u2014" : "-";
   const subtotalMoney = b2bMoney ?? (b2bSilent ? null : shopifySubtotal);
-  const totalMoney =
-    b2bMoney ?? (b2bSilent ? null : (cost?.totalAmount ?? null));
+  const totalMoney = b2bMoney ?? (b2bSilent ? null : shopifyTotal);
   // Comparing a B2B subtotal against a Shopify total would strike through a
   // price that was never offered.
   const hasDiscount =
     !(b2bMoney || b2bSilent) && subtotalValue > totalValue && totalValue > 0;
 
-  // show loading state for optimistic line item changes or pending cart actions
+  // Any change in flight — a line, a discount code, a gift card — leaves the
+  // totals unconfirmed until Shopify answers.
+  // Also before B2Bridge's first answer: Shopify's subtotal is in the page's
+  // market, not the buyer's (`awaitingB2BPrices`).
   const isCartUpdating =
-    isOptimistic ||
-    dcApplyFetcher.state !== "idle" ||
-    dcRemoveFetcher.state !== "idle" ||
-    gcRemoveFetcher.state !== "idle" ||
-    lineRemovePending;
+    cartMutating || removingGiftCard !== null || b2bAwaiting || b2bStale;
 
   // Both chip groups in one place so the drawer can show them above the
   // subtotal, as the design has them, while the cart page keeps them below.
@@ -174,51 +180,26 @@ export function CartSummary({
       {/* applied gift cards display */}
       {appliedGiftCards?.length > 0 && (
         <div className="flex flex-wrap justify-end gap-2">
-          {appliedGiftCards.map((giftCard) => {
-            const isGCRemoving =
-              gcRemoveFetcher.state !== "idle" &&
-              removingGiftCard === giftCard.lastCharacters;
-            return (
-              <div
-                key={giftCard.id}
-                className="flex items-center justify-center gap-2 rounded-lg bg-gray-200 px-2 py-1.5 [&>form]:flex"
-              >
-                <GiftIcon className="h-4.5 w-4.5" aria-hidden="true" />
-                <div className="flex items-center gap-1 leading-normal">
-                  <span>***{giftCard.lastCharacters}</span>
-                  <span className="inline-flex items-center">
-                    (-
-                    <Money data={giftCard.amountUsed} />)
-                  </span>
-                </div>
-                <CartForm
-                  route={cartAction}
-                  action={CartForm.ACTIONS.GiftCardCodesRemove}
-                  inputs={{
-                    giftCardCodes: [giftCard.id],
-                  }}
-                  fetcherKey="gift-card-remove"
-                >
-                  <button
-                    type="submit"
-                    className="relative ml-1 size-4 transition-colors hover:text-red-600"
-                    aria-label={`Remove gift card code ${giftCard.id}`}
-                    onClick={() => setRemovingGiftCard(giftCard.lastCharacters)}
-                  >
-                    {isGCRemoving ? (
-                      <CircleNotchIcon size={16} className="animate-spin" />
-                    ) : (
-                      <XIcon
-                        className="size-4"
-                        weight="regular"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                </CartForm>
+          {appliedGiftCards.map((giftCard) => (
+            <div
+              key={giftCard.id}
+              className="flex items-center justify-center gap-2 rounded-lg bg-gray-200 px-2 py-1.5"
+            >
+              <GiftIcon className="h-4.5 w-4.5" aria-hidden="true" />
+              <div className="flex items-center gap-1 leading-normal">
+                <span>***{giftCard.lastCharacters}</span>
+                <span className="inline-flex items-center">
+                  (-
+                  <Money data={giftCard.amountUsed} />)
+                </span>
               </div>
-            );
-          })}
+              <GiftCardRemoveButton
+                giftCardId={giftCard.id}
+                removing={removingGiftCard === giftCard.id}
+                onRemoving={setRemovingGiftCard}
+              />
+            </div>
+          ))}
         </div>
       )}
 
@@ -227,48 +208,16 @@ export function CartSummary({
         <div className="flex flex-wrap justify-end gap-2">
           {discountCodes
             .filter((discount) => discount.applicable)
-            .map((discount) => {
-              const codes = discountCodes
-                .filter((d) => d.applicable)
-                .map((d) => d.code);
-              const updatedCodes = codes.filter((c) => c !== discount.code);
-              const isDCRemoving =
-                dcRemoveFetcher.state !== "idle" &&
-                removingDiscountCode === discount.code;
-
-              return (
-                <div
-                  key={discount.code}
-                  className="flex items-center justify-center gap-2 px-2 py-1 rounded-lg bg-(--color-header-bg) [&>form]:flex"
-                >
-                  <TagIcon className="h-4.5 w-4.5" aria-hidden="true" />
-                  <span className="leading-normal">{discount.code}</span>
-                  <CartForm
-                    route={cartAction}
-                    action={CartForm.ACTIONS.DiscountCodesUpdate}
-                    inputs={{ discountCodes: updatedCodes || [] }}
-                    fetcherKey="discount-code-remove"
-                  >
-                    <button
-                      type="submit"
-                      className="relative ml-1 size-4 transition-colors hover:text-red-600"
-                      aria-label={`Remove discount code ${discount.code}`}
-                      onClick={() => setRemovingDiscountCode(discount.code)}
-                    >
-                      {isDCRemoving ? (
-                        <CircleNotchIcon size={16} className="animate-spin" />
-                      ) : (
-                        <XIcon
-                          className="size-4"
-                          weight="regular"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </button>
-                  </CartForm>
-                </div>
-              );
-            })}
+            .map((discount) => (
+              <div
+                key={discount.code}
+                className="flex items-center justify-center gap-2 px-2 py-1 rounded-lg bg-(--color-header-bg) [&>form]:flex"
+              >
+                <TagIcon className="h-4.5 w-4.5" aria-hidden="true" />
+                <span className="leading-normal">{discount.code}</span>
+                <DiscountRemoveForm code={discount.code} />
+              </div>
+            ))}
         </div>
       )}
     </>
@@ -439,5 +388,75 @@ export function CartSummary({
 
       {children}
     </div>
+  );
+}
+
+/**
+ * Removes one discount code through the cart store, which takes it off the
+ * list at once and puts it back if Shopify refuses.
+ */
+function DiscountRemoveForm({ code }: { code: string }) {
+  const { formProps, register } = useCartForm();
+  const removing = useCart((state) => state.pending.discountCodes.has(code));
+  return (
+    <form {...formProps()}>
+      <input type="hidden" {...register("discountCode", { value: code })} />
+      <button
+        className="relative ml-1 size-4 transition-colors hover:text-red-600"
+        aria-label={`Remove discount code ${code}`}
+        {...register("discount-remove")}
+      >
+        {removing ? (
+          <CircleNotchIcon size={16} className="animate-spin" />
+        ) : (
+          <XIcon className="size-4" weight="regular" aria-hidden="true" />
+        )}
+      </button>
+    </form>
+  );
+}
+
+/**
+ * Removes one applied gift card. Hydrogen's cart handlers do not cover gift
+ * cards, so this posts to the theme's endpoint and refreshes the store.
+ */
+function GiftCardRemoveButton({
+  giftCardId,
+  removing,
+  onRemoving,
+}: {
+  giftCardId: string;
+  removing: boolean;
+  onRemoving: (giftCardId: string | null) => void;
+}) {
+  const { refresh } = useCartActions();
+  async function remove() {
+    onRemoving(giftCardId);
+    try {
+      await postCartEndpoint(CART_GIFT_CARDS_PATH, {
+        intent: "remove",
+        appliedGiftCardIds: [giftCardId],
+      });
+      refresh();
+    } catch (error) {
+      console.error("[cart] gift card removal failed:", error);
+    } finally {
+      onRemoving(null);
+    }
+  }
+  return (
+    <button
+      type="button"
+      className="relative ml-1 size-4 transition-colors hover:text-red-600"
+      aria-label={`Remove gift card code ${giftCardId}`}
+      onClick={remove}
+      disabled={removing}
+    >
+      {removing ? (
+        <CircleNotchIcon size={16} className="animate-spin" />
+      ) : (
+        <XIcon className="size-4" weight="regular" aria-hidden="true" />
+      )}
+    </button>
   );
 }

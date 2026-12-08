@@ -1,6 +1,6 @@
 import { VideoCameraIcon } from "@phosphor-icons/react";
 import type { MoneyV2 } from "@shopify/hydrogen/storefront-api-types";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import { cva, type VariantProps } from "class-variance-authority";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
@@ -10,7 +10,7 @@ import type {
   Media_Video_Fragment,
   MediaFragment,
   ProductVariantFragment,
-} from "storefront-api.generated";
+} from "~/graphql/fragments";
 import { FreeMode, Navigation, Thumbs } from "swiper/modules";
 import { Swiper, type SwiperClass, SwiperSlide } from "swiper/react";
 import { ArrowLeft, ArrowRight } from "~/components/icons";

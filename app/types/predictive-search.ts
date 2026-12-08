@@ -2,7 +2,7 @@ import type {
   PredictiveArticleFragment,
   PredictiveCollectionFragment,
   PredictiveProductFragment,
-} from "storefront-api.generated";
+} from "~/routes/($locale).api.predictive-search";
 
 type PredictiveSearchResultItemImage =
   | PredictiveCollectionFragment["image"]

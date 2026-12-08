@@ -1,4 +1,4 @@
-import { useThemeSettings } from "@weaverse/hydrogen";
+import { useThemeSettings } from "@weaverse/hydrogen/react-router";
 import { useEffect } from "react";
 import { CompanyLocationButton } from "~/components/b2b/company-location-button";
 import { resolveSocialSlots } from "~/components/layout/social-icons";

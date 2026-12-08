@@ -1,12 +1,12 @@
-import type { HydrogenComponentProps } from "@weaverse/hydrogen";
-import { createSchema } from "@weaverse/hydrogen";
+import type { WeaverseComponentProps } from "@weaverse/hydrogen/react-router";
+import { createSchema } from "@weaverse/hydrogen/react-router";
 
 interface CompanyStoryContentData {
   contentBackgroundColor?: string;
 }
 
 interface CompanyStoryContentProps
-  extends HydrogenComponentProps, CompanyStoryContentData {
+  extends WeaverseComponentProps, CompanyStoryContentData {
   ref?: React.Ref<HTMLDivElement>;
 }
 

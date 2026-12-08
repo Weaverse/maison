@@ -1,6 +1,6 @@
-import { CacheLong, generateCacheControlHeader } from "@shopify/hydrogen";
 import type { LoaderFunctionArgs } from "react-router";
 import { data } from "react-router";
+import { CACHE_LONG, cacheControlHeader } from "~/utils/cache";
 
 /**
  * The locales this storefront can serve — the theme's supported list narrowed
@@ -12,6 +12,6 @@ export async function loader({ context }: LoaderFunctionArgs) {
 
   return data(
     { availableLocales, defaultLocale, selectedLocale },
-    { headers: { "cache-control": generateCacheControlHeader(CacheLong()) } },
+    { headers: { "cache-control": cacheControlHeader(CACHE_LONG) } },
   );
 }

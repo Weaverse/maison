@@ -1,5 +1,6 @@
+import { defineShopifyI18n } from "@shopify/hydrogen";
 import type { I18nLocale, StoreLocalization } from "~/types/locale";
-import { DEFAULT_LOCALE } from "~/utils/const";
+import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "~/utils/const";
 
 const LOCALE_SEGMENT = /^[a-z]{2}-[a-z]{2}$/i;
 const ABSOLUTE_URL = /^[a-z][a-z\d+.-]*:/i;
@@ -240,3 +241,31 @@ export function getCanonicalLocaleRedirect(
 
   return `${destination.pathname}${destination.search}`;
 }
+
+/** A theme locale as Hydrogen's i18n definition takes it: no `pathPrefix`. */
+function definitionLocale({ pathPrefix: _pathPrefix, ...locale }: I18nLocale) {
+  return locale;
+}
+
+/**
+ * Hydrogen's i18n definition, built from `SUPPORTED_LOCALES`.
+ *
+ * Every non-default locale pins its existing prefix as `pathSegment`, so URLs
+ * stay what they were. Entries keep their extra fields (`currency`, `label`,
+ * ...), so the locale the Storefront client resolves still carries them.
+ * Maison resolves the request's locale itself and passes it to the request
+ * context (see `app/.server/storefront.ts`); Shopify Markets then narrows the
+ * list to what is live (`loadStoreLocalization`).
+ */
+export const i18n = defineShopifyI18n({
+  defaultLocale: definitionLocale(DEFAULT_LOCALE),
+  routing: {
+    type: "pathname",
+    locales: SUPPORTED_LOCALES.filter((locale) => locale.pathPrefix).map(
+      (locale) => ({
+        ...definitionLocale(locale),
+        pathSegment: locale.pathPrefix.slice(1),
+      }),
+    ),
+  },
+});

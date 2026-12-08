@@ -1,14 +1,15 @@
+import { useOptimisticVariant } from "~/hooks/use-optimistic-variant";
+import { getAdjacentAndFirstAvailableVariants } from "~/utils/product-options";
 import {
-  getAdjacentAndFirstAvailableVariants,
-  useOptimisticVariant,
-} from "@shopify/hydrogen";
-import { createSchema, type HydrogenComponentProps } from "@weaverse/hydrogen";
+  createSchema,
+  type WeaverseComponentProps,
+} from "@weaverse/hydrogen/react-router";
 import { Fragment } from "react";
 import { useLoaderData } from "react-router";
 import { ProductBadges } from "~/components/product/badges";
 import type { loader as productRouteLoader } from "~/routes/($locale).products.$productHandle";
 
-interface ProductBadgesComponentProps extends HydrogenComponentProps {
+interface ProductBadgesComponentProps extends WeaverseComponentProps {
   ref: React.Ref<HTMLDivElement>;
 }
 

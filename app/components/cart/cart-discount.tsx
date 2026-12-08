@@ -1,12 +1,14 @@
 import { CircleNotchIcon, TagIcon, XIcon } from "@phosphor-icons/react";
-import { CartForm, Money, type OptimisticCart } from "@shopify/hydrogen";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import { useEffect, useState } from "react";
-import { useFetcher } from "react-router";
-import type { CartApiQueryFragment } from "storefront-api.generated";
 import { Banner } from "~/components/banner";
 import { Button } from "~/components/button";
-import { usePrefixPathWithLocale } from "~/hooks/use-prefix-path-with-locale";
+import {
+  type CartData,
+  useCart,
+  useCartForm,
+} from "~/components/cart/cart-store";
+import { Money } from "~/components/money";
 import { getCartDiscounts, getDiscountAmount } from "~/utils/cart-discounts";
 
 /**
@@ -18,42 +20,39 @@ export function CartDiscount({
   cart,
   canApply,
 }: {
-  cart: OptimisticCart<CartApiQueryFragment>;
+  cart: CartData;
   canApply: boolean;
 }) {
   const { t } = useTranslation();
-  const cartAction = usePrefixPathWithLocale("/cart");
+  const { formProps, register } = useCartForm();
   const discountCodes = cart?.discountCodes ?? [];
   const money = cart?.cost?.subtotalAmount;
   const { byCode } = getCartDiscounts(cart);
   const [code, setCode] = useState("");
   const [submittedCode, setSubmittedCode] = useState("");
-  const [removingCode, setRemovingCode] = useState<string | null>(null);
-  const applyFetcher = useFetcher({ key: "discount-code-apply" });
-  const removeFetcher = useFetcher({ key: "discount-code-remove" });
 
   const appliedCodes = discountCodes.filter((discount) => discount.applicable);
-  const isApplying = applyFetcher.state !== "idle";
+  const isApplying = useCart((state) =>
+    submittedCode ? state.pending.discountCodes.has(submittedCode) : false,
+  );
+  const submittedErrors = useCart((state) =>
+    submittedCode ? state.errors.discountCodes.get(submittedCode) : undefined,
+  );
   const isApplied = appliedCodes.some(
     (discount) => discount.code.toLowerCase() === code.trim().toLowerCase(),
   );
-  // The verdict on the code just submitted, taken from the response to that
-  // submission rather than from the `cart` prop: the prop only catches up once
-  // the loader revalidates, which lands in a later commit whenever that request
-  // is slow, long enough to paint the banner over a code that was applied.
-  //
-  // Matching by code rather than reading a boolean also covers the render
-  // between `setSubmittedCode` and the fetcher leaving idle, where `data` still
-  // holds the previous submission: that response does not mention this code, so
-  // there is no verdict yet and nothing is shown.
-  const verdict = applyFetcher.data?.cart?.discountCodes?.find(
-    (discount: { code: string; applicable: boolean }) =>
-      discount.code.toLowerCase() === submittedCode.toLowerCase(),
+  // The verdict on the code just submitted, once Shopify has answered for it:
+  // the store adds the code at once and then marks it applicable or not, or
+  // reports an error scoped to it.
+  const verdict = discountCodes.find(
+    (discount) => discount.code.toLowerCase() === submittedCode.toLowerCase(),
   );
   const rejected =
+    Boolean(submittedCode) &&
     !isApplying &&
     code.trim() === submittedCode &&
-    verdict?.applicable === false;
+    (verdict?.applicable === false ||
+      Boolean(submittedErrors?.userErrors.length));
 
   // Clear the field once the code shows up as an applied chip, so the input
   // never sits next to a chip repeating the same code.
@@ -67,50 +66,48 @@ export function CartDiscount({
     return null;
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const discountCode = code.trim();
-    if (!discountCode) {
-      return;
-    }
-    setSubmittedCode(discountCode);
-    applyFetcher.submit(
-      {
-        [CartForm.INPUT_NAME]: JSON.stringify({
-          action: CartForm.ACTIONS.DiscountCodesUpdate,
-          inputs: {
-            discountCodes: [
-              ...appliedCodes.map((discount) => discount.code),
-              discountCode,
-            ],
-          },
-        }),
-      },
-      { method: "POST", action: cartAction },
-    );
-  }
-
   return (
     <div className="grid gap-4 rounded-2xl bg-white p-6">
       {/* `items-stretch` rather than a matching height: the input then takes
           whatever height the button has, instead of the two drifting apart
           whenever the button padding changes. */}
       {canApply && (
-        <form onSubmit={handleSubmit} className="flex items-stretch gap-3">
+        <form
+          className="flex items-stretch gap-3"
+          {...formProps({
+            beforeSubmit: (event) => {
+              const discountCode = code.trim();
+              // An empty code, or one already on the cart, does nothing.
+              if (
+                !discountCode ||
+                discountCodes.some(
+                  (discount) =>
+                    discount.code.toLowerCase() === discountCode.toLowerCase(),
+                )
+              ) {
+                event.preventDefault();
+                return;
+              }
+              setSubmittedCode(discountCode);
+            },
+          })}
+        >
           <label htmlFor="cart-discount-code" className="sr-only">
             {t("cart.promoCode")}
           </label>
           <input
             id="cart-discount-code"
             type="text"
-            name="discountCode"
-            value={code}
+            {...register("discountCode", { value: code })}
             placeholder={t("cart.promoCode")}
             onChange={(event) => setCode(event.target.value)}
             className="min-w-0 grow rounded-(--btn-border-radius) border border-(--color-line) px-3 text-base leading-none placeholder:text-body-subtle focus:outline-none"
           />
           <Button
+            // The register gives no `type`, assuming a plain <button>, which
+            // submits; the theme's Button defaults to `type="button"`.
             type="submit"
+            {...register("discount-apply")}
             variant="outline"
             className="shrink-0 [--spinner-duration:400ms]"
             loading={isApplying}
@@ -126,11 +123,6 @@ export function CartDiscount({
       {appliedCodes.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {appliedCodes.map((discount) => {
-            const remainingCodes = appliedCodes
-              .map((applied) => applied.code)
-              .filter((applied) => applied !== discount.code);
-            const isRemoving =
-              removeFetcher.state !== "idle" && removingCode === discount.code;
             const amount = getDiscountAmount(byCode, discount.code);
 
             return (
@@ -153,36 +145,34 @@ export function CartDiscount({
                     </span>
                   )}
                 </span>
-                <CartForm
-                  route={cartAction}
-                  action={CartForm.ACTIONS.DiscountCodesUpdate}
-                  inputs={{ discountCodes: remainingCodes }}
-                  fetcherKey="discount-code-remove"
-                >
-                  <button
-                    type="submit"
-                    className="relative size-3.5 transition-colors hover:text-red-600"
-                    aria-label={t("cart.removeDiscount", {
-                      code: discount.code,
-                    })}
-                    onClick={() => setRemovingCode(discount.code)}
-                  >
-                    {isRemoving ? (
-                      <CircleNotchIcon size={14} className="animate-spin" />
-                    ) : (
-                      <XIcon
-                        className="size-3.5"
-                        weight="regular"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                </CartForm>
+                <DiscountRemoveButton code={discount.code} />
               </div>
             );
           })}
         </div>
       )}
     </div>
+  );
+}
+
+function DiscountRemoveButton({ code }: { code: string }) {
+  const { t } = useTranslation();
+  const { formProps, register } = useCartForm();
+  const isRemoving = useCart((state) => state.pending.discountCodes.has(code));
+  return (
+    <form {...formProps()}>
+      <input type="hidden" {...register("discountCode", { value: code })} />
+      <button
+        className="relative size-3.5 transition-colors hover:text-red-600"
+        aria-label={t("cart.removeDiscount", { code })}
+        {...register("discount-remove")}
+      >
+        {isRemoving ? (
+          <CircleNotchIcon size={14} className="animate-spin" />
+        ) : (
+          <XIcon className="size-3.5" weight="regular" aria-hidden="true" />
+        )}
+      </button>
+    </form>
   );
 }

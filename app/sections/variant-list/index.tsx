@@ -1,4 +1,7 @@
-import { createSchema, type HydrogenComponentProps } from "@weaverse/hydrogen";
+import {
+  createSchema,
+  type WeaverseComponentProps,
+} from "@weaverse/hydrogen/react-router";
 import { forwardRef } from "react";
 import { useLoaderData } from "react-router";
 import { Section, sectionSettings } from "~/components/section";
@@ -6,7 +9,7 @@ import type { loader as productRouteLoader } from "~/routes/($locale).products.$
 import { isCombinedListing } from "~/utils/combined-listings";
 import { VariantListItems } from "./variant-list-items";
 
-interface VariantListSectionProps extends HydrogenComponentProps {}
+interface VariantListSectionProps extends WeaverseComponentProps {}
 
 const VariantListSection = forwardRef<HTMLElement, VariantListSectionProps>(
   (props, ref) => {

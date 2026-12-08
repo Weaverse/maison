@@ -1,6 +1,6 @@
-import { IMAGES_PLACEHOLDERS } from "@weaverse/hydrogen";
+import { IMAGES_PLACEHOLDERS } from "@weaverse/hydrogen/react-router";
 import type { CSSProperties } from "react";
-import type { CollectionsQuery } from "storefront-api.generated";
+import type { CollectionsQuery } from "~/routes/($locale).collections._index";
 import { Image } from "~/components/image";
 import Link from "~/components/link";
 import type { ImageAspectRatio } from "~/types/image";

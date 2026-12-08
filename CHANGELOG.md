@@ -2,6 +2,50 @@
 
 ## Unreleased
 
+Maison now runs on Hydrogen 2026.10 (`@shopify/hydrogen` 2026.10.4) and `@weaverse/hydrogen` 6.7.0 ([#8](https://github.com/Weaverse/maison/issues/8)), and adds support for more of Agent Ready's checks for AI shopping agents ([#19](https://github.com/Weaverse/maison/issues/19)). Requires Node `^22.18.0 || ^24.11.0`.
+
+### After you deploy
+
+- Signed-in customers are signed out once, and B2B buyers pick their company location again once: sessions and stored locations from the previous version are not read.
+
+### B2B
+
+- A signed-in buyer's order always goes through B2Bridge: Shopify checkout links (`/checkout`, cart permalinks, the product page's Shop Pay button) now lead such a buyer to the cart, where B2Bridge prices it and raises the draft order. Guests check out with Shopify as before.
+- When B2Bridge cannot be reached, the product page says the wholesale price is unavailable instead of showing Shopify's price.
+- A cart link opened by a B2B buyer adds to their cart instead of replacing it, so an unpaid invoice can still be settled.
+- Signing out forgets the buyer's company location and lets go of their cart on that browser; a company location is kept per customer.
+- A B2B buyer is priced for their company location: B2Bridge gets the location and its market (from the location's country, not the page's locale), so the location's price list applies, and the product page, the cart and the B2Bridge invoice are in that market's currency (B2Bridge headless API v1.1). Order-limit amounts are shown in the shop's currency, as B2Bridge checks them.
+- A buyer with several company locations who has not chosen one orders for their first location until they choose.
+
+### Shopping experience
+
+- Prices are formatted for the page's language (for example `1.000.000 ₫` on `/vi-vn`).
+- The cart runs on Hydrogen's cart store: changes show at once and roll back if Shopify refuses them. A cart change stops with an error when the cart cannot be moved to the buyer's country, identity or company location.
+- Pagination links use `?after=`/`?before=`; old `?cursor=` links redirect.
+- Changing country reloads the page in the new market.
+- An empty order note now clears the note.
+- A discount link (`/discount/CODE`) Shopify refuses answers with an error page instead of redirecting as if it had applied.
+- `/.well-known/ucp` serves the store's UCP profile, and every page advertises it (`<link rel="ucp">` in the head and a `Link: </.well-known/ucp>; rel="ucp"` header), so AI shopping agents can discover the store.
+
+### Search engines, social cards and AI agents
+
+- `/agents.md`, `/llms.txt` and `/llms-full.txt` give AI agents the store's instructions as Markdown: how to reach its UCP profile, the sitemap and the published policies. When Shopify serves its own file for the store, its links point at the storefront instead ([#23](https://github.com/Weaverse/maison/issues/23)).
+- Product pages carry the Open Graph and Twitter card tags (`og:type`, `og:site_name`, `og:image`, `twitter:card`, `twitter:image`) with the product's featured image, and ask for a large image card (`summary_large_image`); how a shared link looks is up to each platform. Home, page and article pages carry `og:type` and `og:site_name` too ([#21](https://github.com/Weaverse/maison/issues/21)).
+- Product structured data no longer lists an empty image when a product has none.
+- robots.txt no longer tells crawlers to skip `/policies/` ([#22](https://github.com/Weaverse/maison/issues/22)).
+
+To have your Terms of Service and Refund Policy listed in `/llms.txt` and reachable at `/policies/...`, publish them in Shopify admin (Settings → Policies).
+
+### Accounts
+
+- Fixed signing out, and adding or editing an address, which the new Customer Account API would otherwise have broken.
+- A customer whose session Shopify no longer accepts is asked to sign in again.
+
+### Analytics
+
+- Shopify analytics and the Google Tag Manager events (`page_viewed`, `product_viewed`, `cart_updated`) now go through Shopify's Customer Privacy consent. Without a privacy banner, visitors in regions that require consent send none of these events; enable Shopify's banner if you need them. GTM itself still loads on every page.
+- Cart events (`cart_updated`, add and remove) are sent again.
+
 ### Theme settings
 
 - The announcement bar and the footer each own their social icons now: a row of
@@ -12,6 +56,11 @@
   shop that upgrades keeps its icons, but the links are worth re-entering in
   the new fields: the fallback ends for a row as soon as one of its slots has a
   link.
+
+### Known limitations
+
+- A buyer who opens Shopify's own checkout URL directly can still check out at Shopify's price; blocking that needs a rule on the Shopify side.
+- B2Bridge prices are shown on the product page only, as before.
 
 ## 2026.11.10
 

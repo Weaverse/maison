@@ -237,8 +237,10 @@ export interface LimitError {
 
 export interface CartPricing {
   success: true;
-  /** Shop currency, which is not necessarily the market's currency. */
+  /** Currency of line prices and subtotal; the market currency when sent. */
   currency: string;
+  /** Currency of order-limit amounts and messages. */
+  shopCurrency: string;
   lines: PricedLine[];
   /** Sum of `lineTotal`. Excludes tax, shipping and Shopify discounts. */
   subtotal: number;
@@ -309,6 +311,7 @@ export type CartPricingState = (
   | {
       status: "priced";
       currency: string;
+      shopCurrency: string;
       subtotal: number;
       canCheckout: boolean;
       lines: PricedCartLine[];

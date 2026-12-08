@@ -1,10 +1,12 @@
+import { gql, type StorefrontApi } from "@shopify/hydrogen";
 import {
   MEDIA_FRAGMENT,
   PRODUCT_OPTION_FRAGMENT,
   SELLING_PLAN_GROUP_FRAGMENT,
 } from "~/graphql/fragments";
 
-export const PRODUCT_QUERY = `#graphql
+export const PRODUCT_QUERY = gql(
+  `
   query product(
     $buyer: BuyerInput
     $country: CountryCode
@@ -28,6 +30,8 @@ export const PRODUCT_QUERY = `#graphql
         id
         url
         altText
+        width
+        height
       }
       collections(first: 1) {
         nodes {
@@ -114,10 +118,9 @@ export const PRODUCT_QUERY = `#graphql
       }
     }
   }
-  ${MEDIA_FRAGMENT}
-  ${PRODUCT_OPTION_FRAGMENT}
-  ${SELLING_PLAN_GROUP_FRAGMENT}
-` as const;
+`,
+  [MEDIA_FRAGMENT, PRODUCT_OPTION_FRAGMENT, SELLING_PLAN_GROUP_FRAGMENT],
+);
 
 /**
  * The market the current locale resolves to.
@@ -125,9 +128,16 @@ export const PRODUCT_QUERY = `#graphql
  * B2Bridge needs the market GID to apply a rule's market restrictions, and
  * rejects `market` without one (`INVALID_REQUEST: market must be { id,
  * countryCode }`). Nothing else in the storefront needed the id, so it is not
- * carried on `storefront.i18n` and has to be asked for.
+ * carried on `storefront.locale` and has to be asked for.
+ *
+ * `Localization.market` is deprecated, and Storefront API 2026-10 has no
+ * replacement; Shopify points to market metafields instead. Until B2Bridge
+ * moves, the warning is allowed in `scripts/gql-check.mjs`. Shopify also
+ * notes the market it returns can be the wrong one to pick rules by when
+ * markets overlap (a parent and a child market both covering the buyer), so
+ * a rule restricted to the other one may not apply.
  */
-export const MARKET_QUERY = `#graphql
+export const MARKET_QUERY = gql(`
   query Market($country: CountryCode, $language: LanguageCode)
   @inContext(country: $country, language: $language) {
     localization {
@@ -139,4 +149,27 @@ export const MARKET_QUERY = `#graphql
       }
     }
   }
-`;
+`);
+
+/**
+ * The country Shopify localizes a given country to: itself, or the backup
+ * region's when no market sells there.
+ *
+ * Not `$country`: Hydrogen's Storefront client fills a `$country: CountryCode`
+ * variable from the request's locale and overwrites the caller's value
+ * (`buildVariables` in `@shopify/hydrogen/client`), so a Vietnam location on
+ * the unprefixed page was looked up as Canada.
+ */
+export const COUNTRY_LOCALIZATION_QUERY = gql(`
+  query CountryLocalization($marketCountry: CountryCode!)
+  @inContext(country: $marketCountry) {
+    localization {
+      country {
+        isoCode
+      }
+    }
+  }
+`);
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type ProductQuery = StorefrontApi.ResultOf<typeof PRODUCT_QUERY>;

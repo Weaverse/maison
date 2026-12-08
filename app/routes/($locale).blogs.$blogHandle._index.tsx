@@ -1,32 +1,36 @@
-import type { SeoConfig } from "@shopify/hydrogen";
-import { flattenConnection, getSeoMeta } from "@shopify/hydrogen";
+import { gql, type StorefrontApi } from "@shopify/hydrogen";
+import { flattenConnection } from "@shopify/hydrogen";
 import type { MetaFunction } from "react-router";
 import { data, type LoaderFunctionArgs } from "react-router";
-import type { BlogQuery } from "storefront-api.generated";
 import invariant from "tiny-invariant";
-import { routeHeaders } from "~/utils/cache";
+import { CACHE_DEFAULT, routeHeaders } from "~/utils/cache";
 import { PAGINATION_SIZE } from "~/utils/const";
 import { redirectIfHandleIsLocalized } from "~/utils/redirect";
 import { seoPayload } from "~/utils/seo.server";
 import { WeaverseContent } from "~/weaverse";
 
+import { unwrapStorefront } from "~/utils/storefront";
+import { type SeoConfig, getSeoMeta } from "~/utils/seo-meta";
 export const headers = routeHeaders;
 
 export const loader = async (args: LoaderFunctionArgs) => {
   const { params, request, context } = args;
   const storefront = context.storefront;
-  const { language } = storefront.i18n;
+  const { language } = storefront.locale;
 
   invariant(params.blogHandle, "Missing blog handle");
 
   // Load blog data and weaverseData in parallel
   const [{ blog }, weaverseData] = await Promise.all([
-    storefront.query<BlogQuery>(BLOGS_QUERY, {
-      variables: {
-        blogHandle: params.blogHandle,
-        pageBy: PAGINATION_SIZE,
-      },
-    }),
+    storefront
+      .graphql(BLOGS_QUERY, {
+        variables: {
+          blogHandle: params.blogHandle,
+          pageBy: PAGINATION_SIZE,
+        },
+        cache: CACHE_DEFAULT,
+      })
+      .then(unwrapStorefront),
     context.weaverse.loadPage({
       type: "BLOG",
       handle: params.blogHandle,
@@ -63,7 +67,7 @@ export default function Blogs() {
   return <WeaverseContent />;
 }
 
-const BLOGS_QUERY = `#graphql
+const BLOGS_QUERY = gql(`
   query blog(
     $country: CountryCode
     $language: LanguageCode
@@ -107,4 +111,7 @@ const BLOGS_QUERY = `#graphql
     publishedAt
     title
   }
-` as const;
+`);
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type BlogQuery = StorefrontApi.ResultOf<typeof BLOGS_QUERY>;

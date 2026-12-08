@@ -10,6 +10,7 @@
     "viewCart": "View Cart",
     "checkout": "Checkout",
     "startShopping": "Start Shopping",
+    "updating": "Updating cart",
     "noProducts": "No products found.",
     "shopBestSellers": "Shop Best Sellers",
     "promoCode": "Promo code",
@@ -48,7 +49,8 @@
     "b2bContinueToPayment": "Continue to payment",
     "b2bCheckoutFailed": "Could not start checkout. Please try again in a moment.",
     "b2bCheckoutUnconfirmed": "We could not confirm whether your invoice was created. Please check your orders before trying again, so you are not invoiced twice.",
-    "b2bCartChanged": "Your cart no longer meets the order rules. Please review it below."
+    "b2bCartChanged": "Your cart no longer meets the order rules. Please review it below.",
+    "linkUnconfirmed": "We couldn't confirm whether the link added its items. Please check your cart before opening the link again."
   },
   "navigation": {
     "menu": "MENU",
@@ -98,7 +100,8 @@
     "save": "Save",
     "savePercent": "Save {{percent}}%",
     "exampleTitle": "EXAMPLE PRODUCT TITLE",
-    "add": "Add"
+    "add": "Add",
+    "b2bPriceUnavailable": "Your wholesale price is unavailable right now. Please try again in a moment."
   },
   "collection": {
     "filters": "Filters",
@@ -311,7 +314,8 @@
   "b2b": {
     "selectLocation": "Select company location",
     "selectLocationNote": "Select your location to shop with your company’s custom pricing, specific product availability, and authorized checkout settings.",
-    "companyLocation": "Company location:"
+    "companyLocation": "Company location:",
+    "locationNotSet": "This location could not be selected. Please try again."
   },
   "countdown": {
     "days": "Days",

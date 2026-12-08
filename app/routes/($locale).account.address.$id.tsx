@@ -1,9 +1,5 @@
+import { gql } from "@shopify/hydrogen/customer-account";
 import type { CustomerAddressInput } from "@shopify/hydrogen/customer-account-api-types";
-import type {
-  CustomerAddressCreateMutation,
-  CustomerAddressDeleteMutation,
-  CustomerAddressUpdateMutation,
-} from "customer-account-api.generated";
 import { type ActionFunction, data, redirect } from "react-router";
 import invariant from "tiny-invariant";
 import { AccountEditAddressForm } from "~/components/customer/edit-address-form";
@@ -28,11 +24,10 @@ export const action: ActionFunction = async ({ request, context, params }) => {
 
   if (request.method === "DELETE") {
     try {
-      const { data: deleteData, errors } =
-        await customerAccount.mutate<CustomerAddressDeleteMutation>(
-          DELETE_ADDRESS_MUTATION,
-          { variables: { addressId } },
-        );
+      const { data: deleteData, errors } = await customerAccount.graphql(
+        DELETE_ADDRESS_MUTATION,
+        { variables: { addressId } },
+      );
 
       invariant(!errors?.length, errors?.[0]?.message);
 
@@ -63,7 +58,7 @@ export const action: ActionFunction = async ({ request, context, params }) => {
     "address2",
     "city",
     "zoneCode",
-    "territoryCode",
+    "countryCode",
     "zip",
     "phoneNumber",
     "company",
@@ -72,7 +67,9 @@ export const action: ActionFunction = async ({ request, context, params }) => {
   for (const key of keys) {
     const value = formData.get(key);
     if (typeof value === "string") {
-      address[key] = value;
+      // Form values are strings; `countryCode` is the `CountryCode` enum,
+      // which Shopify validates.
+      (address as Record<string, string>)[key] = value;
     }
   }
 
@@ -82,11 +79,10 @@ export const action: ActionFunction = async ({ request, context, params }) => {
 
   if (addressId === "add") {
     try {
-      const { data: createData, errors } =
-        await customerAccount.mutate<CustomerAddressCreateMutation>(
-          CREATE_ADDRESS_MUTATION,
-          { variables: { address, defaultAddress } },
-        );
+      const { data: createData, errors } = await customerAccount.graphql(
+        CREATE_ADDRESS_MUTATION,
+        { variables: { address, defaultAddress } },
+      );
 
       invariant(!errors?.length, errors?.[0]?.message);
 
@@ -113,17 +109,16 @@ export const action: ActionFunction = async ({ request, context, params }) => {
     }
   } else {
     try {
-      const { data: updateData, errors } =
-        await customerAccount.mutate<CustomerAddressUpdateMutation>(
-          UPDATE_ADDRESS_MUTATION,
-          {
-            variables: {
-              address,
-              addressId,
-              defaultAddress,
-            },
+      const { data: updateData, errors } = await customerAccount.graphql(
+        UPDATE_ADDRESS_MUTATION,
+        {
+          variables: {
+            address,
+            addressId,
+            defaultAddress,
           },
-        );
+        },
+      );
 
       invariant(!errors?.length, errors?.[0]?.message);
 
@@ -149,7 +144,8 @@ export const action: ActionFunction = async ({ request, context, params }) => {
 export default AccountEditAddressForm;
 
 // NOTE: https://shopify.dev/docs/api/customer/latest/mutations/customerAddressUpdate
-export const UPDATE_ADDRESS_MUTATION = `#graphql
+export const UPDATE_ADDRESS_MUTATION = gql(
+  `
   mutation customerAddressUpdate(
     $address: CustomerAddressInput!
     $addressId: ID!
@@ -167,10 +163,12 @@ export const UPDATE_ADDRESS_MUTATION = `#graphql
       }
     }
   }
-` as const;
+`,
+);
 
 // NOTE: https://shopify.dev/docs/api/customer/latest/mutations/customerAddressDelete
-export const DELETE_ADDRESS_MUTATION = `#graphql
+export const DELETE_ADDRESS_MUTATION = gql(
+  `
   mutation customerAddressDelete(
     $addressId: ID!,
   ) {
@@ -183,10 +181,12 @@ export const DELETE_ADDRESS_MUTATION = `#graphql
       }
     }
   }
-` as const;
+`,
+);
 
 // NOTE: https://shopify.dev/docs/api/customer/latest/mutations/customerAddressCreate
-export const CREATE_ADDRESS_MUTATION = `#graphql
+export const CREATE_ADDRESS_MUTATION = gql(
+  `
   mutation customerAddressCreate(
     $address: CustomerAddressInput!
     $defaultAddress: Boolean
@@ -205,4 +205,5 @@ export const CREATE_ADDRESS_MUTATION = `#graphql
       }
     }
   }
-` as const;
+`,
+);

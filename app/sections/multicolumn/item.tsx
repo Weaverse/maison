@@ -1,8 +1,8 @@
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   type WeaverseImage,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import { type OverlayProps, overlayInputs } from "~/components/overlay";
 import { OverlayAndBackground } from "~/components/overlay-and-background";
 
@@ -22,7 +22,7 @@ import { OverlayAndBackground } from "~/components/overlay-and-background";
 const ITEM_CLASS =
   "group/overlay relative isolate overflow-hidden rounded-[var(--item-radius,4px)] p-5";
 
-interface MulticolumnItemProps extends HydrogenComponentProps, OverlayProps {
+interface MulticolumnItemProps extends WeaverseComponentProps, OverlayProps {
   backgroundColor?: string;
   backgroundImage?: WeaverseImage | string;
   ref?: React.Ref<HTMLDivElement>;

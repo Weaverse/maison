@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is **maison**, a Shopify Hydrogen theme powered by Weaverse - a visual page builder for Hydrogen storefronts. The project is built with React, TypeScript, React Router 7, and Tailwind CSS v4. It uses Vite+ for linting and formatting. Current version: 5.6.0 with upcoming 5.7.0 release.
+This is **maison**, a Shopify Hydrogen theme powered by Weaverse - a visual page builder for Hydrogen storefronts. The project is built with React, TypeScript, React Router 7, and Tailwind CSS v4. It runs on Node.js `^22.18.0 || ^24.11.0` and uses Vite+ for linting and formatting. Current version: 5.6.0 with upcoming 5.7.0 release.
 
 ## Essential Commands
 
@@ -232,7 +232,7 @@ The `fmt` and `lint` blocks in `vite.config.ts` configure Oxfmt and Oxlint:
 ## Development Setup Requirements
 
 ### Node.js and Dependencies
-- **Node.js**: Use 22.18+ or 24.11+ on those release lines for Vite+ checks
+- **Node.js**: `^22.18.0 || ^24.11.0`, on an up-to-date patch release
 - **Package Manager**: npm (configured in package.json, don't use pnpm)
 - **Environment**: Copy `.env.example` to `.env` and configure Shopify store credentials
 

@@ -1,14 +1,12 @@
-import { Money } from "@shopify/hydrogen";
 import type { ProductVariantComponent } from "@shopify/hydrogen/storefront-api-types";
 import {
-  type ComponentLoaderArgs,
+  type WeaverseComponentLoaderArgs,
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   IMAGES_PLACEHOLDERS,
   useTranslation,
   type WeaverseProduct,
-} from "@weaverse/hydrogen";
-import type { ProductQuery } from "storefront-api.generated";
+} from "@weaverse/hydrogen/react-router";
 import { backgroundInputs } from "~/components/background-image";
 import { Button } from "~/components/button";
 import { Image } from "~/components/image";
@@ -23,6 +21,9 @@ import { PRODUCT_QUERY } from "~/graphql/queries";
 import { useAnimation } from "~/hooks/use-animation";
 import JudgemeStarsRating from "../main-product/judgeme-stars-rating";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { unwrapStorefront } from "~/utils/storefront";
+import { Money } from "~/components/money";
 interface SingleProductData {
   productsCount: number;
   product: WeaverseProduct;
@@ -31,7 +32,7 @@ interface SingleProductData {
   thumbnailBorderRadius: number;
 }
 
-type SingleProductProps = HydrogenComponentProps<
+type SingleProductProps = WeaverseComponentProps<
   Awaited<ReturnType<typeof loader>>
 > &
   SingleProductData & {
@@ -195,24 +196,24 @@ export default function SingleProduct(props: SingleProductProps) {
   );
 }
 
-export const loader = async (args: ComponentLoaderArgs<SingleProductData>) => {
+export const loader = async (
+  args: WeaverseComponentLoaderArgs<SingleProductData>,
+) => {
   const { weaverse, data } = args;
   const { storefront } = weaverse;
   if (!data.product) {
     return null;
   }
   const productHandle = data.product.handle;
-  const { product, shop } = await storefront.query<ProductQuery>(
-    PRODUCT_QUERY,
-    {
+  const { product, shop } = await storefront
+    .graphql(PRODUCT_QUERY, {
       variables: {
         handle: productHandle,
         selectedOptions: [],
-        language: storefront.i18n.language,
-        country: storefront.i18n.country,
       },
-    },
-  );
+      cache: CACHE_DEFAULT,
+    })
+    .then(unwrapStorefront);
 
   return {
     product,

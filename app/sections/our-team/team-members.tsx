@@ -5,15 +5,16 @@ import {
 } from "@phosphor-icons/react";
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   IMAGES_PLACEHOLDERS,
   useParentInstance,
   type WeaverseImage,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import { Link } from "react-router";
-import type { OurTeamQuery } from "storefront-api.generated";
+import type { OurTeamQuery } from "~/sections/our-team";
 import { Image } from "~/components/image";
 
+import { hasField } from "~/utils/storefront";
 type MemberType = {
   name: string;
   title: string;
@@ -24,7 +25,7 @@ type MemberType = {
   x_url: string;
 };
 
-interface TeamMembersProps extends HydrogenComponentProps {
+interface TeamMembersProps extends WeaverseComponentProps {
   ref?: React.Ref<HTMLDivElement>;
 }
 
@@ -47,7 +48,12 @@ function TeamMembers(props: TeamMembersProps) {
     ? metaobjects.nodes.map(({ id, fields }) => {
         const member: Partial<MemberType> = {};
         for (const { key, value, reference } of fields) {
-          member[key] = key === "avatar" ? reference?.image : value;
+          member[key] =
+            key === "avatar"
+              ? hasField(reference, "image")
+                ? reference.image
+                : undefined
+              : value;
         }
         return { id, member };
       })

@@ -1,86 +1,90 @@
-import {
-  AnalyticsEvent,
-  type CartUpdatePayload,
-  type PageViewPayload,
-  type ProductViewPayload,
-  Script,
-  useAnalytics,
-  useNonce,
-} from "@shopify/hydrogen";
+import { type AnalyticsCart, AnalyticsEvent } from "@shopify/hydrogen";
 import { useEffect } from "react";
 import { useRouteLoaderData } from "react-router";
 import type { RootLoader } from "~/root";
+import { useNonce } from "~/utils/nonce";
+
+let gtmDestinationAdded = false;
+
+/**
+ * Forwards analytics bus events to GTM's `dataLayer`: the same three pushes,
+ * with the same fields, that classic `useAnalytics().subscribe` produced here.
+ *
+ * Registered once per page lifetime: re-adding a destination replays the
+ * bus's retained events, which would push duplicates. The bus delivers to
+ * destinations only while Shopify Customer Privacy allows analytics; classic
+ * subscribers were called regardless.
+ */
+function addGtmDestination() {
+  const bus = window.Shopify?.analytics;
+  if (gtmDestinationAdded || !bus) {
+    return;
+  }
+  gtmDestinationAdded = true;
+  bus.addDestination({
+    name: "gtm",
+    setup({ subscribe }) {
+      subscribe(AnalyticsEvent.PAGE_VIEWED, (data) => {
+        window.dataLayer?.push({
+          event: "page_viewed",
+          page_url: data.url,
+        });
+      });
+      subscribe(AnalyticsEvent.PRODUCT_VIEWED, (data) => {
+        const product = data.products?.[0];
+        window.dataLayer?.push({
+          event: "product_viewed",
+          product_id: product?.id,
+          product_name: product?.title,
+          // Classic payloads carried the amount as a string; the bus carries
+          // the `MoneyV2`.
+          product_price: priceAmount(product?.price),
+          product_url: product?.url,
+        });
+      });
+      subscribe(AnalyticsEvent.CART_UPDATED, (data) => {
+        window.dataLayer?.push({
+          event: "cart_updated",
+          cart_id: data.cart?.id,
+          cart_total: cartTotal(data.cart),
+          cart_total_quantity: cartQuantity(data.cart),
+        });
+      });
+    },
+  });
+}
+
+function priceAmount(price: unknown) {
+  if (price && typeof price === "object" && "amount" in price) {
+    return (price as { amount?: string }).amount;
+  }
+  return price as string | undefined;
+}
+
+// The cart tracker passes the store's full `cost` through; the payload type
+// only declares its currency codes.
+function cartTotal(cart: AnalyticsCart | null) {
+  const total = cart?.cost?.totalAmount as { amount?: string } | undefined;
+  return total?.amount;
+}
+
+// The analytics cart has no `totalQuantity`; it is the sum of line quantities.
+function cartQuantity(cart: AnalyticsCart | null) {
+  if (!cart) {
+    return undefined;
+  }
+  const lines =
+    cart.lines.nodes ?? cart.lines.edges?.map(({ node }) => node) ?? [];
+  return lines.reduce((total, line) => total + line.quantity, 0);
+}
 
 export function CustomAnalytics() {
-  const { subscribe, canTrack } = useAnalytics();
   const nonce = useNonce();
   const rootData = useRouteLoaderData<RootLoader>("root");
 
   useEffect(() => {
-    setTimeout(() => {
-      const isTrackingAllowed = canTrack();
-      console.log("CustomAnalytics - isTrackingAllowed", isTrackingAllowed);
-    }, 1000);
-    let dataToSentToGTM: any = {};
-    // Standard events
-    subscribe(AnalyticsEvent.PAGE_VIEWED, (data: PageViewPayload) => {
-      console.log("CustomAnalytics - Page viewed:", data);
-      dataToSentToGTM = {
-        event: "page_viewed",
-        page_url: data.url,
-      };
-      window.dataLayer?.push(dataToSentToGTM);
-    });
-    subscribe(AnalyticsEvent.PRODUCT_VIEWED, (data: ProductViewPayload) => {
-      console.log("CustomAnalytics - Product viewed:", data);
-      dataToSentToGTM = {
-        event: "product_viewed",
-        product_id: data.products?.[0]?.id,
-        product_name: data.products?.[0]?.title,
-        product_price: data.products?.[0]?.price,
-        product_url: data.products?.[0]?.url,
-      };
-      window.dataLayer?.push(dataToSentToGTM);
-    });
-    subscribe(AnalyticsEvent.COLLECTION_VIEWED, (data) => {
-      console.log("CustomAnalytics - Collection viewed:", data);
-    });
-    subscribe(AnalyticsEvent.CART_VIEWED, (data) => {
-      console.log("CustomAnalytics - Cart viewed:", data);
-    });
-    subscribe(AnalyticsEvent.CART_UPDATED, (data: CartUpdatePayload) => {
-      console.log("CustomAnalytics - Cart updated:", data);
-      dataToSentToGTM = {
-        event: "cart_updated",
-        cart_id: data.cart?.id,
-        cart_total: data.cart?.cost?.totalAmount?.amount,
-        cart_total_quantity: data.cart?.totalQuantity,
-      };
-      window.dataLayer?.push(dataToSentToGTM);
-    });
-    subscribe(AnalyticsEvent.PRODUCT_ADD_TO_CART, (data) => {
-      console.log("CustomAnalytics - Product added to cart:", data);
-    });
-    subscribe("subscription_added_to_cart" as any, (data: any) => {
-      console.log("CustomAnalytics - Subscription added to cart:", data);
-      dataToSentToGTM = {
-        event: "subscription_added_to_cart",
-        cart_id: data.cartId,
-        ...data,
-      };
-      window.dataLayer?.push(dataToSentToGTM);
-    });
-    subscribe(AnalyticsEvent.PRODUCT_REMOVED_FROM_CART, (data) => {
-      console.log("CustomAnalytics - Product removed from cart:", data);
-    });
-    subscribe(AnalyticsEvent.SEARCH_VIEWED, (data) => {
-      console.log("CustomAnalytics - Search viewed:", data);
-    });
-
-    // Custom events
-    subscribe(AnalyticsEvent.CUSTOM_EVENT, (data) => {
-      console.log("CustomAnalytics - CUSTOM_EVENT:", data);
-    });
+    window.dataLayer = window.dataLayer || [];
+    addGtmDestination();
   }, []);
 
   const id = rootData?.googleGtmID;
@@ -88,6 +92,7 @@ export function CustomAnalytics() {
     return null;
   }
 
+  // GTM itself loads as before: on every page, without waiting for consent.
   return (
     <>
       {/* Initialize GTM container */}
@@ -110,7 +115,11 @@ export function CustomAnalytics() {
       />
 
       {/* Load GTM script */}
-      <Script async src={`https://www.googletagmanager.com/gtm.js?id=${id}`} />
+      <script
+        async
+        nonce={nonce}
+        src={`https://www.googletagmanager.com/gtm.js?id=${id}`}
+      />
     </>
   );
 }

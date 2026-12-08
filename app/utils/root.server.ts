@@ -1,15 +1,19 @@
-import { getShopAnalytics } from "@shopify/hydrogen";
+import {
+  gql,
+  type ShopifyScriptsI18n,
+  type ShopifyScriptsShop,
+  type StorefrontApi,
+} from "@shopify/hydrogen";
 import type { AppLoadContext, LoaderFunctionArgs } from "react-router";
-import type {
-  LayoutQuery,
-  MenuFragment,
-  SwatchesQuery,
-} from "storefront-api.generated";
 import invariant from "tiny-invariant";
 import type { EnhancedMenu } from "~/types/menu";
 import { getLocaleSegment, localeCode } from "~/utils/locale";
 import { seoPayload } from "~/utils/seo.server";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { hasField, unwrapStorefront } from "~/utils/storefront";
+import { cartHandlers } from "~/.server/cart";
+import { personalizeCartResponse } from "~/utils/cart";
 /**
  * Load data necessary for rendering content above the fold. This is the critical data
  * needed to render the page. If it's unavailable, the whole page should 400 or 500 error.
@@ -32,11 +36,22 @@ export async function loadCriticalData({
     throw new Response("Unsupported locale", { status: 404 });
   }
 
-  const [layout, swatchesConfigs, weaverseTheme] = await Promise.all([
+  const [layout, swatchesConfigs, weaverseTheme, cart] = await Promise.all([
     getLayoutData(context),
     getSwatchesConfigs(context),
     // Add other queries here, so that they are loaded in parallel
     context.weaverse.loadThemeSettings(),
+    // Seeds the cart store (`CartProvider` in root.tsx), so the cart renders
+    // on the server. `request` carries only the cart this request may use
+    // (see `server.ts`). Without a cart cookie Hydrogen answers `{cart:
+    // null}` without asking Shopify.
+    // The page then carries this buyer's cart, so it is marked personalized
+    // and never stored by a shared cache (see `personalizeCartResponse`).
+    cartHandlers
+      .get({ storefrontClient: context.storefront, request })
+      .then((result) =>
+        personalizeCartResponse(context.storefront.requestContext, result.data),
+      ),
   ]);
 
   const seo = seoPayload.root({ shop: layout.shop, url: request.url });
@@ -46,19 +61,9 @@ export async function loadCriticalData({
   return {
     layout,
     seo,
-    shop: getShopAnalytics({
-      storefront,
-      publicStorefrontId: env.PUBLIC_STOREFRONT_ID,
-    }),
-    consent: {
-      checkoutDomain: env.PUBLIC_CHECKOUT_DOMAIN,
-      storefrontAccessToken: env.PUBLIC_STOREFRONT_API_TOKEN,
-      withPrivacyBanner: false,
-      // localize the privacy banner
-      country: storefront.i18n.country,
-      language: storefront.i18n.language,
-    },
-    // From the context rather than `storefront.i18n`: that one is resolved
+    cart,
+    shopifyScripts: getShopifyScriptsConfig(context, layout.shop.id),
+    // From the context rather than `storefront.locale`: that one is resolved
     // from the URL alone, before Shopify has confirmed the locale is live.
     selectedLocale: localization.selectedLocale,
     availableLocales: localization.availableLocales,
@@ -81,23 +86,23 @@ export async function loadCriticalData({
  * Make sure to not throw any errors here, as it will cause the page to 500.
  */
 export function loadDeferredData({ context }: LoaderFunctionArgs) {
-  const { cart, customerAccount } = context;
+  const { customerAccount } = context;
 
   return {
     isLoggedIn: customerAccount.isLoggedIn(),
-    cart: cart.get(),
   };
 }
 
 async function getLayoutData({ storefront, env }: AppLoadContext) {
   const data = await storefront
-    .query<LayoutQuery>(LAYOUT_QUERY, {
+    .graphql(LAYOUT_QUERY, {
       variables: {
         headerMenuHandle: "main-menu",
         footerMenuHandle: "footer",
-        language: storefront.i18n.language,
       },
+      cache: CACHE_DEFAULT,
     })
+    .then(unwrapStorefront)
     .catch(console.error);
 
   invariant(data, "No data returned from Shopify API");
@@ -144,10 +149,9 @@ async function getSwatchesConfigs(context: AppLoadContext) {
   if (!type) {
     return { colors: [], images: [] };
   }
-  const { metaobjects } = await context.storefront.query<SwatchesQuery>(
-    SWATCHES_QUERY,
-    { variables: { type } },
-  );
+  const { metaobjects } = await context.storefront
+    .graphql(SWATCHES_QUERY, { variables: { type }, cache: CACHE_DEFAULT })
+    .then(unwrapStorefront);
   const colors: Swatch[] = [];
   const images: Swatch[] = [];
   for (const { id, fields } of metaobjects.nodes) {
@@ -156,7 +160,7 @@ async function getSwatchesConfigs(context: AppLoadContext) {
       fields.find(({ key }) => key === "image") || {};
     const { value: name } = fields.find(({ key }) => key === "label") || {};
     if (imageRef) {
-      const url = imageRef?.image?.url;
+      const url = hasField(imageRef, "image") ? imageRef.image?.url : undefined;
       if (url) {
         images.push({ id, name, value: url });
       }
@@ -305,7 +309,7 @@ function resolveToFromType(
   }
 }
 
-const LAYOUT_QUERY = `#graphql
+const LAYOUT_QUERY = gql(`
   query layout(
     $country: CountryCode
     $language: LanguageCode
@@ -387,9 +391,9 @@ const LAYOUT_QUERY = `#graphql
       ...ParentMenuItem
     }
   }
-` as const;
+`);
 
-const SWATCHES_QUERY = `#graphql
+const SWATCHES_QUERY = gql(`
   query swatches($type: String!) {
     metaobjects(first: 250, type: $type) {
       nodes {
@@ -412,4 +416,49 @@ const SWATCHES_QUERY = `#graphql
       }
     }
   }
-` as const;
+`);
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type LayoutQuery = StorefrontApi.ResultOf<typeof LAYOUT_QUERY>;
+export type MenuFragment = NonNullable<LayoutQuery["headerMenu"]>;
+export type ParentMenuItemFragment = MenuFragment["items"][number];
+export type ChildMenuItemFragment = ParentMenuItemFragment["items"][number];
+export type ShopFragment = LayoutQuery["shop"];
+export type SwatchesQuery = StorefrontApi.ResultOf<typeof SWATCHES_QUERY>;
+
+/**
+ * The props of `<ShopifyScripts>` (replaces classic `getShopAnalytics` and
+ * the `<Analytics.Provider>` consent config). Per market, never per shopper.
+ *
+ * - `shopId`: the numeric `SHOP_ID` when set, else the Shop GID from the
+ *   layout query (the analytics bus normalizes both).
+ * - Without a `PUBLIC_STOREFRONT_ID` there is nothing to attribute Hydrogen
+ *   channel analytics to: the channel is `headless` and Shopify's analytics
+ *   script is not loaded.
+ * - `consent`: `no-banner`, as classic `withPrivacyBanner: false` was: only
+ *   the Customer Privacy API loads, no Shopify banner.
+ */
+function getShopifyScriptsConfig(
+  { storefront, env }: AppLoadContext,
+  shopGid: string,
+) {
+  const storefrontId = env.PUBLIC_STOREFRONT_ID || "";
+  const shop: ShopifyScriptsShop = {
+    shopId: env.SHOP_ID || shopGid,
+    storefrontId,
+    myshopifyDomain: env.PUBLIC_STORE_DOMAIN,
+  };
+  const i18n: ShopifyScriptsI18n = {
+    country: storefront.locale.country,
+    language: storefront.locale.language,
+    pathPrefix: storefront.locale.pathPrefix,
+    currency: storefront.locale.currency,
+  };
+  return {
+    shop,
+    i18n,
+    channel: storefrontId ? ("hydrogen" as const) : ("headless" as const),
+    shopifyAnalytics: storefrontId !== "",
+    consent: { mode: "no-banner" as const },
+  };
+}

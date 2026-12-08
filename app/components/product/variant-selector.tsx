@@ -1,8 +1,6 @@
-import { getProductOptions } from "@shopify/hydrogen";
-import type {
-  ProductQuery,
-  ProductVariantFragment,
-} from "storefront-api.generated";
+import { getProductOptions } from "~/utils/product-options";
+import type { ProductQuery } from "~/graphql/queries";
+import type { ProductVariantFragment } from "~/graphql/fragments";
 import { ProductOptionValues } from "~/components/product/product-option-values";
 import { hasOnlyDefaultVariant } from "~/utils/product";
 
@@ -39,9 +37,13 @@ export function VariantSelector({
       ),
     );
     // Fall back to firstSelectableVariant from the option values
+    // `firstSelectableVariant` is the one `PRODUCT_QUERY` selected with the
+    // variant fragment; `getProductOptions` only types it as the API's.
     const fallback = productOptions
       .find((o) => o.name === optionName)
-      ?.optionValues.find((v) => v.name === value)?.firstSelectableVariant;
+      ?.optionValues.find((v) => v.name === value)?.firstSelectableVariant as
+      | ProductVariantFragment
+      | undefined;
     const variant = resolved || fallback;
     if (variant) {
       setSelectedVariant(variant);

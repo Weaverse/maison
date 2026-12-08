@@ -63,3 +63,55 @@ export function ruleIdsForGroups(groups: Group[]): number[] {
     (id) => id > 0,
   );
 }
+
+/**
+ * The ids of the company locations a customer can order for, in the order
+ * the Customer Account API lists them, from `CUSTOMER_LOCATIONS_QUERY`'s
+ * `customer`. Only the first company contact is read, as everywhere else in
+ * the theme. Empty for a customer who is not a company contact.
+ */
+export function companyLocationIds(
+  customer:
+    | {
+        companyContacts?: {
+          edges?: {
+            node?: {
+              company?: {
+                locations?: { edges?: { node?: { id?: string | null } }[] };
+              } | null;
+            };
+          }[];
+        } | null;
+      }
+    | null
+    | undefined,
+): string[] {
+  return (
+    customer?.companyContacts?.edges?.[0]?.node?.company?.locations?.edges ?? []
+  )
+    .map((edge) => edge.node?.id)
+    .filter((id): id is string => Boolean(id));
+}
+
+/**
+ * The company location a buyer is ordering for: the one they chose, while it
+ * is still one of theirs, otherwise their first. `null` for a buyer who is
+ * not a company contact.
+ *
+ * The same value has to reach the cart (`buyerIdentity.companyLocationId`)
+ * and B2Bridge (`companyLocationId` on cart-pricing and checkout): B2Bridge
+ * raises the draft order for that location, with its addresses, payment
+ * terms and tax exemptions.
+ */
+export function effectiveCompanyLocationId(
+  chosen: string | null | undefined,
+  locationIds: string[],
+): string | null {
+  if (locationIds.length === 0) {
+    return null;
+  }
+  if (chosen && locationIds.includes(chosen)) {
+    return chosen;
+  }
+  return locationIds[0];
+}

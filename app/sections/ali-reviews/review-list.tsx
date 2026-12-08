@@ -1,9 +1,9 @@
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   useParentInstance,
   useTranslation,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import { StarRating } from "~/components/star-rating";
 import type { AliReviewsLoaderData } from ".";
 import { ReviewBar } from "./review-bar";
@@ -19,7 +19,7 @@ interface AliReviewsData extends ReviewItemData {
   ref?: React.Ref<HTMLDivElement>;
 }
 
-function ReviewList(props: AliReviewsData & HydrogenComponentProps) {
+function ReviewList(props: AliReviewsData & WeaverseComponentProps) {
   const { t } = useTranslation();
   const {
     children,

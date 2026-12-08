@@ -1,14 +1,16 @@
-import type { SeoConfig } from "@shopify/hydrogen";
-import { getPaginationVariables, getSeoMeta } from "@shopify/hydrogen";
+import { gql, type StorefrontApi } from "@shopify/hydrogen";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import invariant from "tiny-invariant";
 import { PRODUCT_CARD_FRAGMENT } from "~/graphql/fragments";
-import { routeHeaders } from "~/utils/cache";
+import { CACHE_DEFAULT, routeHeaders } from "~/utils/cache";
 import { maybeFilterOutCombinedListingsQuery } from "~/utils/combined-listings";
 import { PAGINATION_SIZE } from "~/utils/const";
 import { seoPayload } from "~/utils/seo.server";
 import { WeaverseContent } from "~/weaverse";
 
+import { unwrapStorefront } from "~/utils/storefront";
+import { type SeoConfig, getSeoMeta } from "~/utils/seo-meta";
+import { getPaginationVariables } from "~/utils/pagination";
 export const headers = routeHeaders;
 
 export async function loader({
@@ -29,15 +31,16 @@ export async function loader({
 
   // Load products data and weaverseData in parallel
   const [data, weaverseData] = await Promise.all([
-    storefront.query(ALL_PRODUCTS_QUERY, {
-      variables: {
-        ...variables,
-        ...buyerVariables,
-        country: storefront.i18n.country,
-        language: storefront.i18n.language,
-        query: maybeFilterOutCombinedListingsQuery,
-      },
-    }),
+    storefront
+      .graphql(ALL_PRODUCTS_QUERY, {
+        variables: {
+          ...variables,
+          ...buyerVariables,
+          query: maybeFilterOutCombinedListingsQuery,
+        },
+        cache: CACHE_DEFAULT,
+      })
+      .then(unwrapStorefront),
     weaverse.loadPage({ type: "ALL_PRODUCTS" }),
   ]);
 
@@ -75,7 +78,8 @@ export default function AllProducts() {
   return <WeaverseContent />;
 }
 
-const ALL_PRODUCTS_QUERY = `#graphql
+const ALL_PRODUCTS_QUERY = gql(
+  `
   query allProducts(
     $buyer: BuyerInput
     $country: CountryCode
@@ -98,5 +102,11 @@ const ALL_PRODUCTS_QUERY = `#graphql
       }
     }
   }
-  ${PRODUCT_CARD_FRAGMENT}
-` as const;
+`,
+  [PRODUCT_CARD_FRAGMENT],
+);
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type AllProductsQuery = StorefrontApi.ResultOf<
+  typeof ALL_PRODUCTS_QUERY
+>;

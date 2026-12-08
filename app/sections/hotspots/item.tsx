@@ -5,16 +5,17 @@ import {
   TagIcon,
 } from "@phosphor-icons/react";
 import {
-  type ComponentLoaderArgs,
+  type WeaverseComponentLoaderArgs,
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   type WeaverseProduct,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import type { CSSProperties } from "react";
-import type { ProductQuery } from "storefront-api.generated";
 import { PRODUCT_QUERY } from "~/graphql/queries";
 import { ProductPopup } from "./product-popup";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { unwrapStorefront } from "~/utils/storefront";
 export interface HotspotsItemData {
   icon: "circle" | "plus" | "bag" | "tag";
   iconSize: number;
@@ -29,7 +30,7 @@ export interface HotspotsItemData {
 
 interface HotspotsItemProps
   extends
-    HydrogenComponentProps<Awaited<ReturnType<typeof loader>>>,
+    WeaverseComponentProps<Awaited<ReturnType<typeof loader>>>,
     HotspotsItemData {
   ref: React.Ref<HTMLDivElement>;
 }
@@ -96,21 +97,24 @@ export default function HotspotsItem(props: HotspotsItemProps) {
   );
 }
 
-export const loader = async (args: ComponentLoaderArgs<HotspotsItemData>) => {
+export const loader = async (
+  args: WeaverseComponentLoaderArgs<HotspotsItemData>,
+) => {
   const { weaverse, data } = args;
   const { storefront } = weaverse;
   if (!data?.product) {
     return null;
   }
   const productHandle = data.product.handle;
-  const { product } = await storefront.query<ProductQuery>(PRODUCT_QUERY, {
-    variables: {
-      handle: productHandle,
-      selectedOptions: [],
-      language: storefront.i18n.language,
-      country: storefront.i18n.country,
-    },
-  });
+  const { product } = await storefront
+    .graphql(PRODUCT_QUERY, {
+      variables: {
+        handle: productHandle,
+        selectedOptions: [],
+      },
+      cache: CACHE_DEFAULT,
+    })
+    .then(unwrapStorefront);
 
   return { product };
 };

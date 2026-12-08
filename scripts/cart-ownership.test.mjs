@@ -1,15 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createCartHandler } from "@shopify/hydrogen";
+import { getCartId } from "@shopify/hydrogen";
 import { currentCartCustomerSubject } from "../app/utils/cart-owner.account.ts";
 import {
   adoptionDisposition,
   adoptionOutcome,
   cartAccess,
+  cartCookieWrite,
   cartGate,
-  unavailableCart,
-  withheldCartContext,
+  cookieCartId,
+  finalizeCartCookies,
+  isCartWriteRequest,
+  refuseCartWrite,
+  requestWithCartId,
 } from "../app/utils/cart-ownership.ts";
+import { keepCookieResponsesPrivate } from "../app/utils/response-privacy.ts";
 
 function idToken(subject) {
   const payload = Buffer.from(JSON.stringify({ sub: subject })).toString(
@@ -18,8 +23,14 @@ function idToken(subject) {
   return `header.${payload}.signature`;
 }
 
-function session(account) {
-  return { get: () => account };
+/** Hydrogen's customer session data: `{ tokens: {...} }`. */
+function session(tokens) {
+  return { get: () => (tokens ? { tokens } : undefined) };
+}
+
+/** A customer account whose access token comes from `getAccessToken`. */
+function account(getAccessToken) {
+  return { getAccessToken };
 }
 
 test("cart ownership is kept, adopted, or reset by signed subject", () => {
@@ -38,83 +49,71 @@ test("cart ownership is kept, adopted, or reset by signed subject", () => {
 });
 
 test("a token refresh does not change the cart owner", async () => {
-  const account = { accessToken: "first", idToken: idToken("buyer-A") };
-  const customerAccount = { isLoggedIn: async () => true };
+  const tokens = { accessToken: "first", idToken: idToken("buyer-A") };
+  const customerAccount = account(async () => tokens.accessToken);
   assert.equal(
-    await currentCartCustomerSubject(customerAccount, session(account)),
+    await currentCartCustomerSubject(customerAccount, session(tokens)),
     "buyer-A",
   );
-  account.accessToken = "refreshed";
+  tokens.accessToken = "refreshed";
   assert.equal(
-    await currentCartCustomerSubject(customerAccount, session(account)),
+    await currentCartCustomerSubject(customerAccount, session(tokens)),
     "buyer-A",
   );
 });
 
 test("a transient auth failure is unknown, not a guest", async () => {
-  const account = { accessToken: "token", idToken: idToken("buyer-A") };
+  const tokens = { accessToken: "token", idToken: idToken("buyer-A") };
+  // Hydrogen keeps the tokens when a refresh gets no answer.
   assert.equal(
     await currentCartCustomerSubject(
-      { isLoggedIn: async () => false },
-      session(account),
+      account(async () => undefined),
+      session(tokens),
     ),
     undefined,
   );
   assert.equal(
     await currentCartCustomerSubject(
-      {
-        isLoggedIn: async () => {
-          throw new Error("network");
-        },
-      },
-      session(account),
+      account(async () => {
+        throw new Error("network");
+      }),
+      session(tokens),
     ),
     undefined,
   );
   assert.equal(
     await currentCartCustomerSubject(
-      { isLoggedIn: async () => true },
+      account(async () => "token"),
       session({ accessToken: "token", idToken: "invalid" }),
     ),
     undefined,
   );
   assert.equal(
     await currentCartCustomerSubject(
-      { isLoggedIn: async () => true },
-      session({ idToken: idToken("buyer-A") }),
+      account(async () => "token"),
+      session({ accessToken: "token" }),
     ),
     undefined,
   );
+  // No tokens at all is a guest.
   assert.equal(
     await currentCartCustomerSubject(
-      { isLoggedIn: async () => false },
+      account(async () => undefined),
       session(null),
     ),
     null,
   );
 });
 
-test("an unavailable cart permits reads but blocks mutations before execution", async () => {
-  let mutationCount = 0;
-  const cart = unavailableCart({
-    get: async () => null,
-    getCartId: () => undefined,
-    addLines: () => {
-      mutationCount += 1;
-    },
-    updateLines: () => {
-      mutationCount += 1;
-    },
+test("a refresh Shopify rejects signs the customer out", async () => {
+  // Hydrogen clears the tokens when Shopify rejects the refresh outright.
+  let data = { tokens: { refreshToken: "r", idToken: idToken("buyer-A") } };
+  const reader = { get: () => data };
+  const rejecting = account(async () => {
+    data = undefined;
+    return undefined;
   });
-  assert.equal(await cart.get(), null);
-  assert.equal(cart.getCartId(), undefined);
-  for (const mutate of [cart.addLines, cart.updateLines]) {
-    assert.throws(
-      mutate,
-      (error) => error instanceof Response && error.status === 503,
-    );
-  }
-  assert.equal(mutationCount, 0);
+  assert.equal(await currentCartCustomerSubject(rejecting, reader), null);
 });
 
 test("a guest cart survives a Shopify that could not be reached", () => {
@@ -237,46 +236,74 @@ test("an account we cannot identify is gated with or without a cart cookie", () 
   );
 });
 
-/**
- * Hydrogen's own cart handler, over a storefront that answers nothing and
- * records every request it is asked to make.
- */
-function recordingCart() {
-  const requests = [];
-  const storefront = {
-    mutate: async (query) => {
-      requests.push(String(query).slice(0, 48));
-      return { cartCreate: { cart: { id: "gid://shopify/Cart/created" } } };
-    },
-    query: async (query) => {
-      requests.push(String(query).slice(0, 48));
-      return { cart: null };
-    },
-    getPublicTokenHeaders: () => ({}),
-    getShopifyDomain: () => "shop.myshopify.com",
-    getApiUrl: () => "https://shop.myshopify.com/api",
-    i18n: { country: "US", language: "EN" },
-  };
-  const cart = createCartHandler({
-    storefront,
-    getCartId: () => undefined,
-    setCartId: () => new Headers(),
-    cartQueryFragment: "fragment CartApiQuery on Cart { id }",
-    cartMutateFragment: "fragment CartApiMutation on Cart { id }",
+const ORIGIN = "https://shop.example";
+
+function request(path, { method = "GET", cookie } = {}) {
+  return new Request(`${ORIGIN}${path}`, {
+    method,
+    headers: cookie ? { Cookie: cookie } : {},
   });
-  return { cart, requests };
 }
 
+test("every way to create or change a cart is a cart write", () => {
+  const writes = [
+    // Created from the URL alone, on a GET.
+    ["GET", "/cart/41007289663544:1"],
+    ["GET", "/vi-vn/cart/41007289663544:1,41007289696312:2"],
+    ["GET", "/cart/add/41007289663544"],
+    ["GET", "/discount/FREESHIPPING"],
+    ["GET", "/vi-vn/discount/FREESHIPPING.data"],
+    ["GET", "/vi-vn/cart/add/41007289663544.data"],
+    // Hydrogen's AJAX cart API.
+    ["POST", "/cart/add.js"],
+    ["POST", "/vi-vn/cart/change.js"],
+    ["POST", "/cart/update"],
+    ["POST", "/cart/clear.json"],
+    // The theme's cart action, as a form post and as a single fetch.
+    ["POST", "/cart"],
+    ["POST", "/cart.data"],
+    ["POST", "/vi-vn/cart.data"],
+    // Hydrogen's cart handlers and the theme's B2B checkout.
+    ["POST", "/api/cart"],
+    ["POST", "/api/cart/lines"],
+    ["POST", "/vi-vn/api/b2b-checkout"],
+    ["POST", "/api/b2b-settle"],
+    ["POST", "/api/mcp"],
+    ["POST", "/api/ucp/mcp"],
+  ];
+  for (const [method, path] of writes) {
+    assert.equal(
+      isCartWriteRequest(request(path, { method })),
+      true,
+      `${method} ${path}`,
+    );
+  }
+
+  const reads = [
+    ["GET", "/cart"],
+    ["GET", "/cart.data"],
+    ["GET", "/cart.js"],
+    ["GET", "/api/cart"],
+    ["GET", "/checkout"],
+    ["GET", "/products/snowboard"],
+    ["POST", "/account/logout"],
+    ["POST", "/api/contact"],
+  ];
+  for (const [method, path] of reads) {
+    assert.equal(
+      isCartWriteRequest(request(path, { method })),
+      false,
+      `${method} ${path}`,
+    );
+  }
+});
+
 test("a browser with no cart cookie cannot create one under an unknown identity", async () => {
-  // The whole path, over Hydrogen's real cart handler: no cookie and an
-  // identity we could not establish, through the gate, to a context whose
-  // cart refuses to act.
-  //
-  // Gated behind a cart cookie, as this once was, `addLines` ran: Shopify
-  // created a cart, and only writing its id back failed. The shopper saw an
-  // error with nothing saved, and every retry left another cart behind. What
-  // matters here is not the error but the count underneath it.
-  const { cart, requests } = recordingCart();
+  // The case `cartGate` exists for, end to end through the order `server.ts`
+  // runs in: no cookie and an identity we could not establish. The gate
+  // withholds, and every cart write is answered before anything downstream
+  // (Hydrogen's handlers, the theme's routes) runs, so nothing reaches
+  // Shopify and no orphan cart is left behind.
   const gate = cartGate({
     customerSubject: undefined,
     cartId: undefined,
@@ -284,31 +311,224 @@ test("a browser with no cart cookie cannot create one under an unknown identity"
   });
   assert.equal(gate, "withhold");
 
-  const context = withheldCartContext({ cart, storefront: "untouched" });
-  // Thrown, not rejected: the guard stops the call before a promise exists,
-  // which is the point — nothing is in flight to Shopify to be awaited.
-  assert.throws(
-    () =>
-      context.cart.addLines([
-        { merchandiseId: "gid://shopify/ProductVariant/1", quantity: 1 },
-      ]),
-    (error) => error instanceof Response && error.status === 503,
-  );
-  assert.deepEqual(requests, [], "no cart was created in Shopify");
+  // `server.ts` asks `refuseCartWrite` before anything downstream runs.
+  let downstream = 0;
+  async function serve(incoming) {
+    const refused = refuseCartWrite(gate === "withhold", incoming);
+    if (refused) {
+      return refused;
+    }
+    downstream += 1;
+    return new Response("ok");
+  }
 
-  // Reading is still allowed, and the rest of the context is untouched.
-  assert.equal(await context.cart.get(), null);
-  assert.equal(context.storefront, "untouched");
-  assert.deepEqual(requests, []);
+  for (const incoming of [
+    request("/cart/add/41007289663544"),
+    request("/cart/41007289663544:1"),
+    request("/cart/add.js", { method: "POST" }),
+    request("/api/cart", { method: "POST" }),
+    request("/cart.data", { method: "POST" }),
+  ]) {
+    const response = await serve(incoming);
+    assert.equal(response.status, 503, incoming.url);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+  }
+  assert.equal(downstream, 0, "no cart write got past the gate");
+
+  // Reading is still allowed.
+  assert.equal((await serve(request("/cart"))).status, 200);
 });
 
-test("a cart that is not withheld is handed over as it is", async () => {
-  const { cart } = recordingCart();
-  const context = { cart };
+test("a withheld or released cart is taken off the request", () => {
+  const withCookie = request("/checkout", {
+    cookie: "_shopify_y=abc; cart=c1-token; theme=dark",
+  });
+  assert.equal(getCartId(withCookie), "gid://shopify/Cart/c1-token");
+
+  // No cart allowed: Hydrogen finds none, and other cookies survive.
+  const stripped = requestWithCartId(withCookie, undefined);
+  assert.equal(getCartId(stripped), null);
+  assert.equal(stripped.headers.get("Cookie"), "_shopify_y=abc; theme=dark");
+
+  // The search parameter is dropped too. Hydrogen read it before the cookie
+  // until 2026.10.4, which reads the cookie only; dropping it still keeps any
+  // other reader of the URL off a cart the gate did not allow.
+  const byParam = request(
+    `/checkout?cartId=${encodeURIComponent("gid://shopify/Cart/other")}`,
+  );
+  assert.equal(getCartId(byParam), null);
+  const strippedParam = requestWithCartId(byParam, undefined);
+  assert.equal(new URL(strippedParam.url).searchParams.has("cartId"), false);
+  assert.equal(getCartId(strippedParam), null);
+
+  // An adopted cart that changed id replaces the old one.
+  const adopted = requestWithCartId(withCookie, "gid://shopify/Cart/c2-token");
+  assert.equal(getCartId(adopted), "gid://shopify/Cart/c2-token");
+
+  // A request already carrying the allowed cart is left alone.
   assert.equal(
-    cartGate({ customerSubject: "buyer-A", cartId: undefined, marker: null }),
+    requestWithCartId(withCookie, "gid://shopify/Cart/c1-token"),
+    withCookie,
+  );
+  const noCart = request("/");
+  assert.equal(requestWithCartId(noCart, undefined), noCart);
+});
+
+test("the cart cookie a response writes is read the way the browser would", () => {
+  assert.equal(cartCookieWrite(["session=abc; Path=/"]), undefined);
+  assert.deepEqual(
+    cartCookieWrite(["cart=c1-token; Path=/; SameSite=Lax; Max-Age=1209600"]),
+    { cartId: "gid://shopify/Cart/c1-token" },
+  );
+  assert.deepEqual(
+    cartCookieWrite(["cart=; Path=/; Max-Age=0; SameSite=Lax"]),
+    {
+      cartId: null,
+    },
+  );
+  // The last one wins.
+  assert.deepEqual(
+    cartCookieWrite([
+      "cart=; Path=/; Max-Age=0",
+      "cart=c2-token; Path=/; Max-Age=1209600",
+    ]),
+    { cartId: "gid://shopify/Cart/c2-token" },
+  );
+});
+
+test("a ?cartId= link cannot cost the shopper their cart", () => {
+  // The shopper holds cart c1, recorded as theirs. A link points at another
+  // cart. Hydrogen's `getCartId()` read the link's cart first until 2026.10.4;
+  // it now reads the cookie only, and the gate judges the cookie either way.
+  const marker = {
+    cartId: "gid://shopify/Cart/c1-token",
+    customerSubject: null,
+  };
+  const linked = request(
+    `/products/snowboard?cartId=${encodeURIComponent("gid://shopify/Cart/other")}`,
+    { cookie: "cart=c1-token" },
+  );
+  assert.equal(getCartId(linked), "gid://shopify/Cart/c1-token");
+
+  // Ownership is judged on the cookie, so the cart is kept, not reset.
+  const cartId = cookieCartId(linked);
+  assert.equal(cartId, "gid://shopify/Cart/c1-token");
+  assert.equal(cartGate({ customerSubject: null, cartId, marker }), "keep");
+
+  // And the link's cart never reaches Hydrogen or the routes.
+  const forwarded = requestWithCartId(linked, cartId);
+  assert.notEqual(forwarded, linked);
+  assert.equal(getCartId(forwarded), "gid://shopify/Cart/c1-token");
+  assert.equal(new URL(forwarded.url).searchParams.has("cartId"), false);
+  assert.equal(new URL(forwarded.url).pathname, "/products/snowboard");
+
+  // With no cookie, a link alone holds no cart: nothing to judge or reset.
+  const linkOnly = request(
+    `/checkout?cartId=${encodeURIComponent("gid://shopify/Cart/other")}`,
+  );
+  assert.equal(cookieCartId(linkOnly), undefined);
+  assert.equal(
+    cartGate({ customerSubject: null, cartId: undefined, marker }),
     "none",
   );
-  // Nothing wraps it, so the handler is the one Hydrogen built.
-  assert.equal(context.cart, cart);
+  assert.equal(getCartId(requestWithCartId(linkOnly, undefined)), null);
+});
+
+function recordingSession() {
+  const writes = [];
+  return {
+    writes,
+    set: (key, value) => writes.push(["set", key, value]),
+    unset: (key) => writes.push(["unset", key]),
+  };
+}
+
+function ownership(overrides) {
+  return {
+    gate: "keep",
+    customerSubject: null,
+    cartId: undefined,
+    identityUnavailable: false,
+    released: false,
+    cookies: [],
+    ...overrides,
+  };
+}
+
+test("a Hydrogen response that ends up setting cookies is never shared", () => {
+  // A public, cacheable response from one of Hydrogen's handlers that also
+  // sets a cart cookie, on a request whose cart is withheld.
+  const response = new Response("ok", {
+    headers: [
+      ["Cache-Control", "public, max-age=60"],
+      ["Oxygen-Cache-Control", "public, max-age=3600"],
+      ["Surrogate-Control", "max-age=3600"],
+      ["Set-Cookie", "cart=c9-token; Path=/; Max-Age=1209600"],
+    ],
+  });
+  const sessionWrites = recordingSession();
+  const finalized = finalizeCartCookies(
+    response,
+    ownership({
+      gate: "withhold",
+      customerSubject: undefined,
+      identityUnavailable: true,
+    }),
+    sessionWrites,
+  );
+  // The cart cookie is dropped and nothing is recorded against nobody...
+  assert.deepEqual(finalized.headers.getSetCookie(), []);
+  assert.deepEqual(sessionWrites.writes, []);
+
+  // ...and the session cookie `server.ts` commits next takes its place: one
+  // cookie before, one after. Counting would call this unchanged.
+  finalized.headers.append("Set-Cookie", "session=abc; Path=/; HttpOnly");
+  assert.equal(
+    finalized.headers.getSetCookie().length,
+    response.headers.getSetCookie().length,
+  );
+
+  assert.equal(keepCookieResponsesPrivate(finalized.headers), true);
+  assert.equal(finalized.headers.get("Cache-Control"), "private, no-store");
+  assert.equal(finalized.headers.get("Oxygen-Cache-Control"), null);
+  assert.equal(finalized.headers.get("Surrogate-Control"), null);
+  assert.deepEqual(finalized.headers.getSetCookie(), [
+    "session=abc; Path=/; HttpOnly",
+  ]);
+
+  // A response without cookies keeps its cache headers.
+  const anonymous = new Headers({ "Cache-Control": "public, max-age=60" });
+  assert.equal(keepCookieResponsesPrivate(anonymous), false);
+  assert.equal(anonymous.get("Cache-Control"), "public, max-age=60");
+});
+
+test("a cart a response sets is recorded against the request's customer", () => {
+  const sessionWrites = recordingSession();
+  const finalized = finalizeCartCookies(
+    new Response(null, {
+      headers: { "Set-Cookie": "cart=c2-token; Path=/; Max-Age=1209600" },
+    }),
+    ownership({ customerSubject: "buyer-A" }),
+    sessionWrites,
+  );
+  assert.deepEqual(sessionWrites.writes, [
+    [
+      "set",
+      "cartOwner",
+      { cartId: "gid://shopify/Cart/c2-token", customerSubject: "buyer-A" },
+    ],
+  ]);
+  assert.deepEqual(finalized.headers.getSetCookie(), [
+    "cart=c2-token; Path=/; Max-Age=1209600",
+  ]);
+
+  // A released cart's cookie expires, unless the response sets a new cart.
+  const released = finalizeCartCookies(
+    new Response(null),
+    ownership({ gate: "reset", released: true }),
+    recordingSession(),
+  );
+  assert.deepEqual(released.headers.getSetCookie(), [
+    "cart=; Path=/; Max-Age=0; SameSite=Lax",
+  ]);
 });

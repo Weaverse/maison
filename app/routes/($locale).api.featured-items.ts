@@ -1,9 +1,11 @@
+import { gql, type StorefrontApi } from "@shopify/hydrogen";
 import { data, type LoaderFunctionArgs } from "react-router";
-import type { FeaturedItemsQuery } from "storefront-api.generated";
 import invariant from "tiny-invariant";
 import { PRODUCT_CARD_FRAGMENT } from "~/graphql/fragments";
 import { maybeFilterOutCombinedListingsQuery } from "~/utils/combined-listings";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { unwrapStorefront } from "~/utils/storefront";
 export async function loader({
   context: { storefront, customerAccount },
 }: LoaderFunctionArgs) {
@@ -22,18 +24,16 @@ export async function getFeaturedData(
   storefront: LoaderFunctionArgs["context"]["storefront"],
   variables: { pageBy?: number; buyer?: any } = {},
 ) {
-  const featuredItemsData = await storefront.query<FeaturedItemsQuery>(
-    FEATURED_ITEMS_QUERY,
-    {
+  const featuredItemsData = await storefront
+    .graphql(FEATURED_ITEMS_QUERY, {
       variables: {
         pageBy: 12,
-        country: storefront.i18n.country,
-        language: storefront.i18n.language,
         query: maybeFilterOutCombinedListingsQuery,
         ...variables,
       },
-    },
-  );
+      cache: CACHE_DEFAULT,
+    })
+    .then(unwrapStorefront);
 
   invariant(
     featuredItemsData,
@@ -45,7 +45,8 @@ export async function getFeaturedData(
 
 export type FeaturedData = Awaited<ReturnType<typeof getFeaturedData>>;
 
-const FEATURED_ITEMS_QUERY = `#graphql
+const FEATURED_ITEMS_QUERY = gql(
+  `
   query featuredItems(
     $buyer: BuyerInput
     $country: CountryCode
@@ -59,6 +60,11 @@ const FEATURED_ITEMS_QUERY = `#graphql
       }
     }
   }
+`,
+  [PRODUCT_CARD_FRAGMENT],
+);
 
-  ${PRODUCT_CARD_FRAGMENT}
-` as const;
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type FeaturedItemsQuery = StorefrontApi.ResultOf<
+  typeof FEATURED_ITEMS_QUERY
+>;

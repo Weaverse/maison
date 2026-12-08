@@ -1,9 +1,9 @@
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   IMAGES_PLACEHOLDERS,
   isBrowser,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
 import clsx from "clsx";
@@ -38,7 +38,7 @@ interface HeroVideoData extends OverlayProps, VariantProps<typeof variants> {
   heightOnMobile: number;
 }
 
-export interface HeroVideoProps extends HeroVideoData, HydrogenComponentProps {
+export interface HeroVideoProps extends HeroVideoData, WeaverseComponentProps {
   ref: React.Ref<HTMLElement>;
 }
 
