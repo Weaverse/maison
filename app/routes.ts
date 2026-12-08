@@ -18,6 +18,11 @@ export default [
     "/:locale?/api/product/:productHandle",
     "routes/api/product.$productHandle.ts",
   ),
+  // Agent instructions (agents.md, llms.txt), served as Markdown by
+  // `serveAgentsMd` from `@weaverse/hydrogen`.
+  route("agents.md", "routes/api/agents-md.ts", { id: "agents-md" }),
+  route("llms.txt", "routes/api/agents-md.ts", { id: "llms-txt" }),
+  route("llms-full.txt", "routes/api/agents-md.ts", { id: "llms-full-txt" }),
   // Flat routes for all other files in the routes directory
   ...(await flatRoutes()),
 ] satisfies RouteConfig;
