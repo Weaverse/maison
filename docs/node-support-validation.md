@@ -67,20 +67,38 @@ not yet run on Windows paths.
 24.11.0, and the current 24.x on Ubuntu, macOS, and Windows. Each job uses npm
 10.9.8, a strict clean install, selected dependency-graph checks, typecheck,
 translations, unit tests, build, and the credential-free Vite runtime probe.
-The workflow can be triggered manually. During its initial PR it also runs
-when Node/toolchain files change; ordinary changes continue to use the single
+It runs by hand, and on pull requests that change `package.json`,
+`package-lock.json`, `.npmrc` or the probe files; other changes use the single
 Ubuntu CI job.
+
+[Run 48033908119](https://github.com/Weaverse/maison/actions/runs/48033908119)
+passed all 12 jobs on December 8, 2026, for branch commit `25459ea5`. GitHub
+tested it as pull request merge commit `b8a594ea` on top of `main` at
+`f33ad885`, which had no other changes, so the tested tree is `25459ea5`. Every
+job recorded lockfile SHA-256
+`f5567e0d9e8b4941772b35a55c1e44c2b47527aae8dcc2c342a880c6e9b95edb`.
 
 | Node | Ubuntu | macOS | Windows |
 | --- | --- | --- | --- |
-| 22.18.0 | Pending | Pending | Pending |
-| Current 22.x | Pending | Pending | Pending |
-| 24.11.0 | Pending | Pending | Pending |
-| Current 24.x | Pending | Pending | Pending |
+| 22.18.0 | Passed | Passed | Passed |
+| 22.x (resolved 22.23.5) | Passed | Passed | Passed |
+| 24.11.0 | Passed | Passed | Passed |
+| 24.x (resolved 24.22.3) | Passed | Passed | Passed |
 
-Record the exact commit, lockfile hash, workflow run URL, and any Windows
-retry outcomes here after the workflow completes. Do not interpret the
-credential-free probe as evidence of real Shopify catalog or Studio behavior.
+Every job printed the probe's final pass line, so the fixture worker matched
+the `app/.server/context.ts` stack origin on Windows paths too. All four
+Windows probes passed on their first attempt; the one-time restart was not
+used. On Windows the typecheck step ran `react-router typegen` and
+`tsc --noEmit` without `hydrogen gql check` (see below).
+
+The first run,
+[48032616018](https://github.com/Weaverse/maison/actions/runs/48032616018)
+for `ea0e9760`, passed on Ubuntu and failed all macOS and Windows jobs at the
+typecheck step, before the probe: `tsc` ran out of heap on macOS, and
+`hydrogen gql check` failed on Windows. `25459ea5` addressed both.
+
+The credential-free probe is not evidence of real Shopify catalog or Studio
+behavior.
 
 ## Outstanding acceptance
 
