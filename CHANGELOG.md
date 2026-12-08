@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Maison now runs on Hydrogen 2026.10 (`@shopify/hydrogen` 2026.10.4) and `@weaverse/hydrogen` 6.6.1 ([#8](https://github.com/Weaverse/maison/issues/8)). Requires Node `^22.18.0 || ^24.11.0`.
+Maison now runs on Hydrogen 2026.10 (`@shopify/hydrogen` 2026.10.4) and `@weaverse/hydrogen` 6.7.0 ([#8](https://github.com/Weaverse/maison/issues/8)), and adds support for more of Agent Ready's checks for AI shopping agents ([#19](https://github.com/Weaverse/maison/issues/19)). Requires Node `^22.18.0 || ^24.11.0`.
 
 ### After you deploy
 
@@ -26,6 +26,15 @@ Maison now runs on Hydrogen 2026.10 (`@shopify/hydrogen` 2026.10.4) and `@weaver
 - An empty order note now clears the note.
 - A discount link (`/discount/CODE`) Shopify refuses answers with an error page instead of redirecting as if it had applied.
 - `/.well-known/ucp` serves the store's UCP profile, and every page advertises it (`<link rel="ucp">` in the head and a `Link: </.well-known/ucp>; rel="ucp"` header), so AI shopping agents can discover the store.
+
+### Search engines, social cards and AI agents
+
+- `/agents.md`, `/llms.txt` and `/llms-full.txt` give AI agents the store's instructions as Markdown: how to reach its UCP profile, the sitemap and the published policies. When Shopify serves its own file for the store, its links point at the storefront instead ([#23](https://github.com/Weaverse/maison/issues/23)).
+- Product pages carry the Open Graph and Twitter card tags (`og:type`, `og:site_name`, `og:image`, `twitter:card`, `twitter:image`) with the product's featured image, and ask for a large image card (`summary_large_image`); how a shared link looks is up to each platform. Home, page and article pages carry `og:type` and `og:site_name` too ([#21](https://github.com/Weaverse/maison/issues/21)).
+- Product structured data no longer lists an empty image when a product has none.
+- robots.txt no longer tells crawlers to skip `/policies/` ([#22](https://github.com/Weaverse/maison/issues/22)).
+
+To have your Terms of Service and Refund Policy listed in `/llms.txt` and reachable at `/policies/...`, publish them in Shopify admin (Settings → Policies).
 
 ### Accounts
 
