@@ -60,8 +60,29 @@ jobs:
         run: npm ls @shopify/cli @shopify/mini-oxygen body-parser undici vite rolldown esbuild framer-motion motion-dom motion-utils --all
       - name: Verify locked Shopify and MiniOxygen versions
         run: node -e "const assert = require('node:assert/strict'); const lock = require('./package-lock.json').packages; for (const name of ['@shopify/cli', '@shopify/mini-oxygen']) { const installed = require('./node_modules/' + name + '/package.json').version; const locked = lock['node_modules/' + name].version; console.log(name, installed); assert.equal(installed, locked); }"
+      # `tsc --noEmit` reaches about 2.7 GB resident memory on this codebase,
+      # on main as well. Hosted macOS runners have 7 GB, where Node's default
+      # heap limit stops it near 2 GB; give the type checker a 4 GB heap.
       - name: Check types
+        if: runner.os != 'Windows'
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: npm run typecheck
+      # `npm run typecheck` ends with `hydrogen gql check`, which passes the
+      # schema to gql.tada as an absolute path. On Windows that path
+      # (D:\...\storefront.schema.json) parses as a URL with protocol `d:`, so
+      # gql.tada tries to fetch it and fails with "[Network] fetch failed".
+      # That is an upstream Hydrogen CLI / gql.tada defect, recorded in
+      # docs/node-support-validation.md. Run the other two typecheck stages
+      # on Windows; the GraphQL document check runs on Linux and macOS.
+      - name: Check types (without the GraphQL document check)
+        if: runner.os == 'Windows'
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        shell: bash
+        run: |
+          npx react-router typegen
+          npx tsc --noEmit
       - name: Check translations
         run: npm run i18n:check
       - name: Run unit tests

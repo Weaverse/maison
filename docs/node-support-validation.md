@@ -84,6 +84,18 @@ credential-free probe as evidence of real Shopify catalog or Studio behavior.
 
 ## Outstanding acceptance
 
+- `hydrogen gql check` (the last stage of `npm run typecheck`) fails on
+  Windows before checking any document. Hydrogen's CLI passes the schema to
+  gql.tada as an absolute path, and on Windows `D:\...\storefront.schema.json`
+  parses as a URL with protocol `d:`, so gql.tada tries to fetch it and reports
+  `[Network] fetch failed`. This is an upstream Hydrogen CLI / gql.tada defect.
+  The Windows jobs run `react-router typegen` and `tsc --noEmit`; the GraphQL
+  document check is covered on Linux and macOS only.
+- `tsc --noEmit` reaches about 2.7 GB resident memory, on `main` as well. On
+  hosted macOS runners (7 GB) it exceeds Node's default heap limit, so the
+  workflow gives the type checker a 4 GB heap. Developers on 8 GB machines may
+  need `NODE_OPTIONS=--max-old-space-size=4096` for `npm run typecheck`.
+
 - Validate home, product, and collection rendering plus Studio connection,
   editing, revalidation, publishing, persistence, and reload against an
   approved disposable store and project on this candidate.
