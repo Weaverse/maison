@@ -1,19 +1,21 @@
-import {
-  getAdjacentAndFirstAvailableVariants,
-  Money,
-  useOptimisticVariant,
-} from "@shopify/hydrogen";
+import { useOptimisticVariant } from "~/hooks/use-optimistic-variant";
+import { getAdjacentAndFirstAvailableVariants } from "~/utils/product-options";
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   useTranslation,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import { useLoaderData, useSearchParams } from "react-router";
+import {
+  B2BPriceUnavailable,
+  useB2BPriceUnavailable,
+} from "~/components/product/b2b-price-unavailable";
 import { VariantPrices } from "~/components/product/variant-prices";
 import type { loader as productRouteLoader } from "~/routes/($locale).products.$productHandle";
 import { isCombinedListing } from "~/utils/combined-listings";
+import { Money } from "~/components/money";
 
-interface ProductPricesProps extends HydrogenComponentProps {
+interface ProductPricesProps extends WeaverseComponentProps {
   ref: React.Ref<HTMLDivElement>;
   showCompareAtPrice: boolean;
 }
@@ -24,13 +26,13 @@ function SellingPlanPrice({
 }: {
   price: { amount: string; currencyCode: string };
   sellingPlan: {
-    priceAdjustments: Array<{
+    priceAdjustments: {
       adjustmentValue: {
         adjustmentPercentage?: number;
         adjustmentAmount?: { amount: string; currencyCode: string };
         price?: { amount: string; currencyCode: string };
       };
-    }>;
+    }[];
   };
 }) {
   const priceAdjustment = sellingPlan?.priceAdjustments?.[0];
@@ -89,16 +91,26 @@ export default function ProductPrices(props: ProductPricesProps) {
   );
 
   const combinedListing = isCombinedListing(product);
+  const b2bPriceUnavailable = useB2BPriceUnavailable();
 
   if (!product) {
     return null;
+  }
+
+  // The variants carry Shopify's prices, not this buyer's.
+  if (b2bPriceUnavailable) {
+    return (
+      <div ref={ref} {...rest}>
+        <B2BPriceUnavailable />
+      </div>
+    );
   }
 
   // Find the selected selling plan
   const selectedSellingPlan = sellingPlanId
     ? product.sellingPlanGroups?.nodes
         ?.flatMap(
-          (group: { sellingPlans: { nodes: Array<{ id: string }> } }) =>
+          (group: { sellingPlans: { nodes: { id: string }[] } }) =>
             group.sellingPlans.nodes,
         )
         .find((plan: { id: string }) => plan.id === sellingPlanId)

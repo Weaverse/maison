@@ -1,8 +1,8 @@
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   useTranslation,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import type { CSSProperties } from "react";
 import { useEffect, useState } from "react";
 
@@ -38,7 +38,7 @@ interface CountDownTimerData {
   ref?: React.Ref<HTMLDivElement>;
 }
 
-function CountdownTimer(props: CountDownTimerData & HydrogenComponentProps) {
+function CountdownTimer(props: CountDownTimerData & WeaverseComponentProps) {
   const { t } = useTranslation();
   const { textColor, endTime, ref, ...rest } = props;
   // `calculateRemainingTime` reads the clock at render, so seeding state

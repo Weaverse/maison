@@ -1,7 +1,7 @@
-import { createSchema, useTranslation } from "@weaverse/hydrogen";
+import { createSchema, useTranslation } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { useLoaderData } from "react-router";
-import type { CollectionQuery } from "storefront-api.generated";
+import type { CollectionQuery } from "~/routes/($locale).collections.$collectionHandle";
 import { BreadCrumb } from "~/components/breadcrumb";
 import { Image } from "~/components/image";
 import { layoutInputs, Section, type SectionProps } from "~/components/section";
@@ -9,6 +9,7 @@ import { Filters } from "./filters";
 import { ProductsPagination } from "./products-pagination";
 import { ToolsBar } from "./tools-bar";
 
+import { hasField } from "~/utils/storefront";
 export interface CollectionFiltersData {
   showBreadcrumb: boolean;
   showDescription: boolean;
@@ -69,8 +70,11 @@ export default function CollectionFilters(props: CollectionFiltersProps) {
   const gridSizeMobile = Number(productsPerRowMobile) || 1;
 
   if (collection?.products && collections) {
+    const bannerReference = collection.metafield?.reference;
     const banner = collection.metafield
-      ? collection.metafield.reference.image
+      ? hasField(bannerReference, "image")
+        ? bannerReference.image
+        : undefined
       : collection.image;
     return (
       <Section ref={ref} {...rest} overflow="unset">

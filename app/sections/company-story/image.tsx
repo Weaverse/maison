@@ -1,9 +1,9 @@
-import type { HydrogenComponentProps } from "@weaverse/hydrogen";
+import type { WeaverseComponentProps } from "@weaverse/hydrogen/react-router";
 import {
   createSchema,
   IMAGES_PLACEHOLDERS,
   type WeaverseImage,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import { Image } from "~/components/image";
 import type { OverlayProps } from "~/components/overlay";
 import { Overlay, overlayInputs } from "~/components/overlay";
@@ -14,7 +14,7 @@ interface CompanyStoryImageData extends OverlayProps {
 }
 
 interface CompanyStoryImageProps
-  extends HydrogenComponentProps, CompanyStoryImageData {
+  extends WeaverseComponentProps, CompanyStoryImageData {
   ref?: React.Ref<HTMLDivElement>;
 }
 

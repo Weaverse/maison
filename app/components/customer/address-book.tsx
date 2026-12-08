@@ -1,6 +1,6 @@
 import type { CustomerAddress } from "@shopify/hydrogen/customer-account-api-types";
-import { useTranslation } from "@weaverse/hydrogen";
-import type { CustomerDetailsFragment } from "customer-account-api.generated";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
+import type { CustomerDetailsFragment } from "~/routes/($locale).account";
 import { Form } from "react-router";
 import { Button } from "~/components/button";
 import { Link } from "~/components/link";

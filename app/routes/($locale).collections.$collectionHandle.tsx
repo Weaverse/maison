@@ -1,9 +1,4 @@
-import {
-  Analytics,
-  flattenConnection,
-  getPaginationVariables,
-  getSeoMeta,
-} from "@shopify/hydrogen";
+import { flattenConnection, gql, type StorefrontApi } from "@shopify/hydrogen";
 import type {
   ProductCollectionSortKeys,
   ProductFilter,
@@ -14,16 +9,19 @@ import {
   redirect,
   useLoaderData,
 } from "react-router";
-import type { CollectionQuery } from "storefront-api.generated";
 import invariant from "tiny-invariant";
 import { PRODUCT_CARD_FRAGMENT } from "~/graphql/fragments";
 import type { I18nLocale } from "~/types/locale";
-import { routeHeaders } from "~/utils/cache";
+import { CACHE_DEFAULT, routeHeaders } from "~/utils/cache";
 import { PAGINATION_SIZE } from "~/utils/const";
 import { FILTER_URL_PREFIX, type SortParam } from "~/utils/filter";
 import { redirectIfHandleIsLocalized } from "~/utils/redirect";
 import { seoPayload } from "~/utils/seo.server";
+import { unwrapStorefront } from "~/utils/storefront";
 import { WeaverseContent } from "~/weaverse";
+import { getSeoMeta } from "~/utils/seo-meta";
+import { getPaginationVariables } from "~/utils/pagination";
+import { CollectionView } from "~/components/root/analytics-views";
 
 export const headers = routeHeaders;
 
@@ -33,7 +31,7 @@ export async function loader({ params, request, context }: LoaderFunctionArgs) {
   });
   const { collectionHandle } = params;
   const { storefront, env, customerAccount } = context;
-  const locale = storefront.i18n;
+  const locale = storefront.locale;
 
   invariant(collectionHandle, "Missing collectionHandle param");
   const buyer = await customerAccount.getBuyer();
@@ -60,7 +58,7 @@ export async function loader({ params, request, context }: LoaderFunctionArgs) {
   // Load collection data and weaverseData in parallel
   const [{ collection, collections }, weaverseData] = await Promise.all([
     storefront
-      .query<CollectionQuery>(COLLECTION_QUERY, {
+      .graphql(COLLECTION_QUERY, {
         variables: {
           ...paginationVariables,
           ...buyerVariables,
@@ -68,13 +66,13 @@ export async function loader({ params, request, context }: LoaderFunctionArgs) {
           filters,
           sortKey,
           reverse,
-          country: storefront.i18n.country,
-          language: storefront.i18n.language,
           // Query custom banner stored in Shopify's collection metafields
           customBannerNamespace: bannerNamespace,
           customBannerKey: bannerKey,
         },
+        cache: CACHE_DEFAULT,
       })
+      .then(unwrapStorefront)
       .catch((_e) => {
         return { collection: null, collections: [] };
       }),
@@ -89,8 +87,9 @@ export async function loader({ params, request, context }: LoaderFunctionArgs) {
     if (paginationVariables.startCursor || paginationVariables.endCursor) {
       // remove the cursor from the url
       const url = new URL(request.url);
-      url.searchParams.delete("cursor");
-      url.searchParams.delete("direction");
+      for (const param of ["after", "before", "cursor", "direction"]) {
+        url.searchParams.delete(param);
+      }
       throw redirect(url.toString());
     }
     throw new Response("collection", { status: 404 });
@@ -169,13 +168,8 @@ export default function Collection() {
   return (
     <>
       <WeaverseContent />
-      <Analytics.CollectionView
-        data={{
-          collection: {
-            id: collection.id,
-            handle: collection.handle,
-          },
-        }}
+      <CollectionView
+        collection={{ id: collection.id, handle: collection.handle }}
       />
     </>
   );
@@ -226,7 +220,8 @@ function parseAsCurrency(value: number, locale: I18nLocale) {
   }).format(value);
 }
 
-const COLLECTION_QUERY = `#graphql
+const COLLECTION_QUERY = gql(
+  `
   query collection(
     $buyer: BuyerInput
     $handle: String!
@@ -346,5 +341,9 @@ const COLLECTION_QUERY = `#graphql
       }
     }
   }
-  ${PRODUCT_CARD_FRAGMENT}
-` as const;
+`,
+  [PRODUCT_CARD_FRAGMENT],
+);
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type CollectionQuery = StorefrontApi.ResultOf<typeof COLLECTION_QUERY>;

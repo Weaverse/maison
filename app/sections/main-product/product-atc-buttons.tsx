@@ -1,21 +1,19 @@
-import {
-  getAdjacentAndFirstAvailableVariants,
-  ShopPayButton,
-  useOptimisticVariant,
-} from "@shopify/hydrogen";
+import { useOptimisticVariant } from "~/hooks/use-optimistic-variant";
+import { getAdjacentAndFirstAvailableVariants } from "~/utils/product-options";
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   useTranslation,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import { useLoaderData, useSearchParams } from "react-router";
 // import { AddToCartButton } from "~/components/product/add-to-cart-button";
 import { SellingPlanSelector } from "~/components/product/selling-plan-selector";
 import type { loader as productRouteLoader } from "~/routes/($locale).products.$productHandle";
 import { isCombinedListing } from "~/utils/combined-listings";
 import { useProductQtyStore } from "./product-quantity-selector";
+import { ShopPayButton } from "@shopify/hydrogen/react";
 
-interface ProductATCButtonsProps extends HydrogenComponentProps {
+interface ProductATCButtonsProps extends WeaverseComponentProps {
   ref: React.Ref<HTMLDivElement>;
   addToCartText: string;
   addBundleToCartText: string;
@@ -33,7 +31,8 @@ export default function ProductATCButtons(props: ProductATCButtonsProps) {
     showShopPayButton,
     ...rest
   } = props;
-  const { product, storeDomain } = useLoaderData<typeof productRouteLoader>();
+  const { product, b2bridgeCheckout } =
+    useLoaderData<typeof productRouteLoader>();
   const { quantity } = useProductQtyStore();
   const [searchParams] = useSearchParams();
   const sellingPlanId = searchParams.get("selling_plan");
@@ -82,18 +81,18 @@ export default function ProductATCButtons(props: ProductATCButtonsProps) {
         {atcButtonText}
       </AddToCartButton>
       */}
-      {showShopPayButton && selectedVariant?.availableForSale && (
-        <ShopPayButton
-          width="100%"
-          variantIdsAndQuantities={[
-            {
-              id: selectedVariant?.id,
-              quantity,
-            },
-          ]}
-          storeDomain={storeDomain}
-        />
-      )}
+      {showShopPayButton &&
+        !b2bridgeCheckout &&
+        selectedVariant?.availableForSale && (
+          // Links to `/cart/<id>:<qty>?payment=shop_pay` on this storefront,
+          // which Hydrogen redirects to Shopify's own checkout at Shopify's
+          // price. Guests only: a buyer B2Bridge charges pays from the cart,
+          // and `server.ts` keeps such a link from reaching checkout for them.
+          <ShopPayButton
+            width="100%"
+            variants={[{ id: selectedVariant.id, quantity }]}
+          />
+        )}
     </div>
   );
 }

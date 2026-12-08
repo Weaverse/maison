@@ -1,4 +1,5 @@
-import { CacheShort } from "@shopify/hydrogen";
+import type { CachingStrategy } from "@shopify/hydrogen";
+import { CACHE_SHORT } from "~/utils/cache";
 import { matchGroups, ruleIdsForGroups } from "./buyer";
 import { normalizeGroup, normalizeRule } from "./normalize";
 import { overlaysForRule, pickRule } from "./pricing";
@@ -23,7 +24,7 @@ const REQUEST_TIMEOUT_MS = 3000;
 
 type FetchWithCache = <T>(
   url: string,
-  options?: RequestInit & { strategy?: ReturnType<typeof CacheShort> },
+  options?: RequestInit & { strategy?: CachingStrategy },
 ) => Promise<T>;
 
 export interface B2BridgeDeps {
@@ -113,7 +114,7 @@ async function get<T extends { success?: boolean; message?: string }>(
     // polling is the only way a merchant's edit reaches the storefront, and a
     // long TTL would make a price change look broken. Revisit once B2Bridge
     // states a rate limit — see the open questions in the epic.
-    strategy: CacheShort(),
+    strategy: CACHE_SHORT,
   });
 
   return assertOk(payload, what);
@@ -145,13 +146,23 @@ async function fetchRule(deps: B2BridgeDeps, id: number): Promise<Rule> {
 }
 
 /**
- * Resolves the B2Bridge prices for one buyer, keyed by bare numeric variant id.
+ * What B2Bridge says about one buyer's product prices.
  *
- * Returns `null` whenever B2Bridge should not price this request — unconfigured,
- * guest, no matching group, no rule for this market, or a dependency failure.
- * Every one of those paths leaves the Shopify price in place, so the storefront
- * fails safe rather than showing a number it is not sure about.
+ * - `none`: B2Bridge does not price this request, and knows it: unconfigured,
+ *   a guest, no group for the buyer, no rule for this market. Shopify's price
+ *   is the right one to show.
+ * - `priced`: the buyer's prices, keyed by bare numeric variant id.
+ * - `unavailable`: B2Bridge could not be asked, or not fully — a request that
+ *   failed or timed out, or one of the buyer's rules that would not load,
+ *   which might have been the one with priority. Nothing is known about this
+ *   buyer's price, so the page must not show Shopify's in its place.
  */
+export type B2BridgeProductPricing =
+  | { status: "none" }
+  | { status: "priced"; overlays: Map<string, VariantOverlay> }
+  | { status: "unavailable" };
+
+/** Resolves the B2Bridge prices for one buyer (see `B2BridgeProductPricing`). */
 export async function resolveB2BridgeOverlays({
   env,
   fetchWithCache,
@@ -159,14 +170,14 @@ export async function resolveB2BridgeOverlays({
   customerTags,
   country,
   currencyCode,
-}: ResolveArgs): Promise<Map<string, VariantOverlay> | null> {
+}: ResolveArgs): Promise<B2BridgeProductPricing> {
   if (!isB2BridgeConfigured(env)) {
-    return null;
+    return { status: "none" };
   }
   // Guests have no group, so there is nothing to resolve and no reason to spend
   // a request finding that out.
   if (!customerId && !customerTags?.length) {
-    return null;
+    return { status: "none" };
   }
 
   const deps = { env, fetchWithCache };
@@ -175,12 +186,12 @@ export async function resolveB2BridgeOverlays({
     const groups = await fetchGroups(deps);
     const matched = matchGroups(groups, customerId, customerTags);
     if (matched.length === 0) {
-      return null;
+      return { status: "none" };
     }
 
     const ruleIds = ruleIdsForGroups(matched);
     if (ruleIds.length === 0) {
-      return null;
+      return { status: "none" };
     }
 
     const settled = await Promise.allSettled(
@@ -191,21 +202,27 @@ export async function resolveB2BridgeOverlays({
       if (result.status === "fulfilled") {
         rules.push(result.value);
       } else {
+        // Picking among the rules that did load could choose one the missing
+        // rule outranks, and show a price B2Bridge would not charge.
         console.warn("[B2Bridge] rule fetch failed:", result.reason?.message);
+        return { status: "unavailable" };
       }
     }
 
     const rule = pickRule(rules, country);
     if (!rule) {
-      return null;
+      return { status: "none" };
     }
 
     const overlays = overlaysForRule(rule, currencyCode);
-    return overlays.size > 0 ? overlays : null;
+    return overlays.size > 0
+      ? { status: "priced", overlays }
+      : { status: "none" };
   } catch (error) {
-    // Never throw from here. A pricing dependency being down must degrade to
-    // Shopify's own price, not take the product page with it.
+    // Never throw from here: a pricing dependency being down must not take
+    // the product page with it. It must not pass for "no B2Bridge price"
+    // either, which would show Shopify's.
     console.warn("[B2Bridge] pricing unavailable:", (error as Error)?.message);
-    return null;
+    return { status: "unavailable" };
   }
 }

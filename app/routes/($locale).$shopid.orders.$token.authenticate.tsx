@@ -1,10 +1,12 @@
-import { useTranslation } from "@weaverse/hydrogen";
+import { gql, type StorefrontApi } from "@shopify/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import { type LoaderFunctionArgs, redirect } from "react-router";
-import type { GetShopPrimaryDomainQuery } from "storefront-api.generated";
 import invariant from "tiny-invariant";
 import { Button } from "~/components/button";
 import { Section } from "~/components/section";
 
+import { CACHE_LONG } from "~/utils/cache";
+import { unwrapStorefront } from "~/utils/storefront";
 /*
  If your online store had active orders before you launched your Hydrogen storefront,
  and the Hydrogen storefront uses the same domain formerly used by the online store,
@@ -17,10 +19,9 @@ export async function loader({
   context: { storefront },
 }: LoaderFunctionArgs) {
   const { origin } = new URL(request.url);
-  const { shop } = await storefront.query<GetShopPrimaryDomainQuery>(
-    SHOP_PRIMARY_DOMAIN_QUERY,
-    { cache: storefront.CacheLong() },
-  );
+  const { shop } = await storefront
+    .graphql(SHOP_PRIMARY_DOMAIN_QUERY, { cache: CACHE_LONG })
+    .then(unwrapStorefront);
   invariant(shop, "Error redirecting to the order status URL");
   return redirect(request.url.replace(origin, shop.primaryDomain.url));
 }
@@ -45,7 +46,7 @@ export function ErrorBoundary() {
   );
 }
 
-const SHOP_PRIMARY_DOMAIN_QUERY = `#graphql
+const SHOP_PRIMARY_DOMAIN_QUERY = gql(`
   query getShopPrimaryDomain {
     shop {
       primaryDomain {
@@ -53,4 +54,9 @@ const SHOP_PRIMARY_DOMAIN_QUERY = `#graphql
       }
     }
   }
-`;
+`);
+
+// Result types of the documents above, as Hydrogen's `gql()` infers them.
+export type GetShopPrimaryDomainQuery = StorefrontApi.ResultOf<
+  typeof SHOP_PRIMARY_DOMAIN_QUERY
+>;

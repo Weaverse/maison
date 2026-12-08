@@ -1,4 +1,4 @@
-import { useParentInstance } from "@weaverse/hydrogen";
+import { useParentInstance } from "@weaverse/hydrogen/react-router";
 import { useSyncExternalStore } from "react";
 
 /** Stable no-ops, so a missing parent does not change the hook's inputs. */

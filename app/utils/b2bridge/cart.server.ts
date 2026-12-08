@@ -1,7 +1,9 @@
+import type { CountryCode } from "@shopify/hydrogen/storefront-api-types";
 import type { LoaderFunctionArgs } from "react-router";
 import { CUSTOMER_LOCATIONS_QUERY } from "~/graphql/customer-locations-query.account";
-import { MARKET_QUERY } from "~/graphql/queries";
+import { COUNTRY_LOCALIZATION_QUERY, MARKET_QUERY } from "~/graphql/queries";
 import { withCartMutationLock, writeCartAttributes } from "./cart-state.server";
+import { companyLocationIds, effectiveCompanyLocationId } from "./buyer";
 import { customerIdFromGid, devCustomerIdOverride } from "./client.server";
 import { findOpenDraftForCart } from "./draft-order.server";
 import {
@@ -27,6 +29,9 @@ import type {
   HeadlessRequest,
 } from "./types";
 
+import { Cache } from "@shopify/hydrogen";
+import { loadCompanyLocationMarket } from "~/utils/b2bridge/company-market.server";
+import { unwrapStorefront } from "~/utils/storefront";
 /**
  * Pricing the cart through B2Bridge.
  *
@@ -57,17 +62,14 @@ type Context = LoaderFunctionArgs["context"];
  * integration exists to prevent.
  */
 type BuyerLookup =
-  | { kind: "buyer"; customerId: string }
+  | { kind: "buyer"; customerId: string; companyLocationId?: string }
   | { kind: "guest" }
   | { kind: "unknown" };
 
 async function resolveBuyerId(context: Context): Promise<BuyerLookup> {
-  const override = devCustomerIdOverride(context.env);
-  if (override) {
-    return { kind: "buyer", customerId: override };
-  }
-  // Asked for only when it is needed. The override answers without it, and a
-  // session check is a round trip like any other.
+  // A real signed-in buyer always takes precedence over the local dev
+  // override. Otherwise an operator testing customer B can send customer A's
+  // id to B2Bridge while keeping B's company location in the session.
   let loggedIn = false;
   try {
     loggedIn = await context.customerAccount.isLoggedIn();
@@ -75,20 +77,40 @@ async function resolveBuyerId(context: Context): Promise<BuyerLookup> {
     // Even the session check can fail, and a failure here says nothing about
     // whether there is a buyer behind it.
     console.warn("[B2Bridge] session check failed:", (error as Error)?.message);
-    return { kind: "unknown" };
+    const override = devCustomerIdOverride(context.env);
+    return override
+      ? { kind: "buyer", customerId: override }
+      : { kind: "unknown" };
   }
   if (!loggedIn) {
-    return { kind: "guest" };
+    const override = devCustomerIdOverride(context.env);
+    return override
+      ? { kind: "buyer", customerId: override }
+      : { kind: "guest" };
   }
 
   try {
-    const result = await context.customerAccount.query(
-      CUSTOMER_LOCATIONS_QUERY,
-    );
+    const [result, buyer] = await Promise.all([
+      context.customerAccount.graphql(CUSTOMER_LOCATIONS_QUERY),
+      context.customerAccount.getBuyer(),
+    ]);
     const customerId = customerIdFromGid(result.data?.customer?.id);
+    // The location chosen in the selector while it is still theirs, else
+    // their first, as `/b2blocations` stores it: a buyer who has not chosen
+    // is still priced and invoiced for a location, not as a bare customer.
+    const companyLocationId = effectiveCompanyLocationId(
+      buyer?.companyLocationId,
+      companyLocationIds(result.data?.customer),
+    );
     // Signed in, asked, and still no id: an answer this storefront cannot act
     // on is not the same as there being nobody to act for.
-    return customerId ? { kind: "buyer", customerId } : { kind: "unknown" };
+    return customerId
+      ? {
+          kind: "buyer",
+          customerId,
+          ...(companyLocationId ? { companyLocationId } : {}),
+        }
+      : { kind: "unknown" };
   } catch (error) {
     console.warn(
       "[B2Bridge] customer lookup failed:",
@@ -99,6 +121,14 @@ async function resolveBuyerId(context: Context): Promise<BuyerLookup> {
 }
 
 /**
+ * Which market a country is in changes with the Shopify Markets settings, and
+ * an hours-long cache kept a country moved back into a market priced as its
+ * old backup region (Vietnam as Canada, in CAD) long after the change. Ten
+ * seconds, as `loadStoreLocalization` does.
+ */
+const MARKET_CACHE = Cache({ maxAge: 10, staleWhileRevalidate: 0 });
+
+/**
  * The market the buyer is shopping in.
  *
  * Returns `null` when it cannot be resolved, and the caller then refuses to
@@ -107,13 +137,40 @@ async function resolveBuyerId(context: Context): Promise<BuyerLookup> {
  * rule scoped to Canada to a buyer in Vietnam. Silently wrong prices are the
  * one outcome this integration exists to prevent.
  */
-async function loadMarket(
+export async function loadMarket(
   context: Context,
+  companyLocationId?: string,
 ): Promise<{ id: string; countryCode: string } | null> {
   try {
-    const result = await context.storefront.query(MARKET_QUERY, {
-      cache: context.storefront.CacheLong(),
-    });
+    if (companyLocationId) {
+      // Shopify can resolve the location's shipping country to a backup
+      // localization country. B2Bridge's market.countryCode must be that
+      // effective country, which is also what Liquid prices against.
+      const locationMarket = await loadCompanyLocationMarket(
+        context.customerAccount,
+        companyLocationId,
+      );
+      if (!locationMarket) {
+        return null;
+      }
+      const result = await context.storefront
+        .graphql(COUNTRY_LOCALIZATION_QUERY, {
+          variables: {
+            // Shopify's code from the location's own address.
+            marketCountry: locationMarket.countryCode as CountryCode,
+          },
+          cache: MARKET_CACHE,
+        })
+        .then(unwrapStorefront);
+      const countryCode = result?.localization?.country?.isoCode;
+      return countryCode ? { id: locationMarket.id, countryCode } : null;
+    }
+
+    const result = await context.storefront
+      .graphql(MARKET_QUERY, {
+        cache: MARKET_CACHE,
+      })
+      .then(unwrapStorefront);
     const id = result?.localization?.market?.id;
     const countryCode = result?.localization?.country?.isoCode;
     return id && countryCode ? { id, countryCode } : null;
@@ -148,14 +205,11 @@ async function prepare(
     return { kind: "stop", reason: "not-applicable" };
   }
 
-  // Three independent lookups. Run in series they were three round trips the
-  // buyer waited through before B2Bridge was even asked.
-  const [buyer, cart, market] = await Promise.all([
+  const [buyer, cart] = await Promise.all([
     resolveBuyerId(context),
     cartSnapshot === undefined
       ? context.cart.get()
       : Promise.resolve(cartSnapshot),
-    loadMarket(context),
   ]);
 
   // Fail closed on `unknown`: the cart must not offer Shopify checkout to a
@@ -166,7 +220,7 @@ async function prepare(
   if (buyer.kind === "guest") {
     return { kind: "stop", reason: "not-applicable" };
   }
-  const { customerId } = buyer;
+  const { customerId, companyLocationId } = buyer;
 
   // A line can carry more than a variant and a quantity — a selling plan, or
   // attributes holding an engraving or a personalisation — and B2Bridge's
@@ -200,6 +254,7 @@ async function prepare(
     return { kind: "stop", reason: "not-applicable" };
   }
 
+  const market = await loadMarket(context, companyLocationId);
   if (!market) {
     return { kind: "stop", reason: "unavailable" };
   }
@@ -221,6 +276,7 @@ async function prepare(
       customerId,
       lines,
       market,
+      ...(companyLocationId ? { companyLocationId } : {}),
     },
   };
 }
@@ -282,6 +338,7 @@ export async function loadCartPricing(
     pricedFor,
     pendingDraft,
     currency: data.currency,
+    shopCurrency: data.shopCurrency,
     subtotal: data.subtotal,
     canCheckout: data.canCheckout,
     errors: data.errors,
@@ -569,7 +626,7 @@ async function createCheckoutUnlocked(
   // for this exact cart is already open, the buyer is sent to pay that one
   // rather than given a second.
   const attempt = attemptFromCart(await context.cart.get());
-  if (attempt && attempt.mark === mark) {
+  if (attempt?.mark === mark) {
     const lookup = await findOpenDraftForCart(
       context,
       prepared.request.customerId,

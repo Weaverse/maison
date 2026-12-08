@@ -2,11 +2,11 @@
 
 import * as VisuallyHidden from "@radix-ui/react-visually-hidden";
 import type { ProductFilter } from "@shopify/hydrogen/storefront-api-types";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 // import clsx from "clsx";
 import { useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import type { CollectionQuery } from "storefront-api.generated";
+import type { CollectionQuery } from "~/routes/($locale).collections.$collectionHandle";
 import { ChevronDown, ChevronUp } from "~/components/icons";
 import {
   clearPaginationParams,

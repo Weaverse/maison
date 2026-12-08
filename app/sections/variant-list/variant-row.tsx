@@ -5,27 +5,37 @@ import {
   TrashIcon,
 } from "@phosphor-icons/react";
 import * as Popover from "@radix-ui/react-popover";
-import { CartForm, Money, type OptimisticCart } from "@shopify/hydrogen";
-import { useThemeSettings, useTranslation } from "@weaverse/hydrogen";
+import {
+  useThemeSettings,
+  useTranslation,
+} from "@weaverse/hydrogen/react-router";
 import { useEffect, useRef, useState } from "react";
-import { useFetcher } from "react-router";
 import type {
-  CartApiQueryFragment,
   ProductVariantFragment,
   SellingPlanGroupFragment,
-} from "storefront-api.generated";
+} from "~/graphql/fragments";
 import {
   useB2BLinePrice,
   useB2BPricing,
   useB2BProductRate,
   useProductRecalculating,
 } from "~/components/cart/b2b-cart-pricing";
-import { useSettledOptimisticCart } from "~/components/cart/use-settled-cart";
+import {
+  addCartLines,
+  beginPendingCartAdd,
+  isOptimisticLine,
+  setCartLineQuantity,
+  useCartData,
+  useSettledCart,
+} from "~/components/cart/cart-store";
 import { Image } from "~/components/image";
+import {
+  B2BPriceUnavailable,
+  useB2BPriceUnavailable,
+} from "~/components/product/b2b-price-unavailable";
 import { PurchaseMethodDropdown } from "~/components/product/purchase-method-dropdown";
 import { Skeleton } from "~/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/tooltip";
-import { usePrefixPathWithLocale } from "~/hooks/use-prefix-path-with-locale";
 import {
   desktopVariantGrid,
   VARIANT_GRID_TABLET,
@@ -35,12 +45,12 @@ import {
   calculateSellingPlanPrice,
   getSellingPlanById,
 } from "~/utils/selling-plan-utils";
+import { Money } from "~/components/money";
 
 const CLICK_DEBOUNCE_MS = 300;
 
 interface VariantRowProps {
   variant: ProductVariantFragment;
-  cart: OptimisticCart<CartApiQueryFragment>;
   /** The product these variants belong to; tiers are reached on its total. */
   productId: string;
   sellingPlanGroups: { nodes: SellingPlanGroupFragment[] };
@@ -60,15 +70,22 @@ function PriceWithCompare({
   price,
   compareAt,
   recalculating,
+  unavailable,
   align = "unit",
 }: {
   price: MoneyData;
   compareAt: MoneyData | null;
   /** The figures shown belong to the previous quantity. */
   recalculating?: boolean;
+  /** `price` is Shopify's and B2Bridge's could not be had: show neither. */
+  unavailable?: boolean;
   align?: "unit" | "total";
 }) {
   const { saleBadgeColor } = useThemeSettings();
+
+  if (unavailable) {
+    return <B2BPriceUnavailable />;
+  }
 
   const settled = (
     <>
@@ -124,12 +141,13 @@ function PriceWithCompare({
 
 export function VariantRow({
   variant,
-  cart: resolvedCart,
   productId,
   sellingPlanGroups,
 }: VariantRowProps) {
   const { t } = useTranslation();
   const { bundleBadgeColor } = useThemeSettings();
+  // The cart Shopify confirmed: the B2B price is looked up by its line ids.
+  const resolvedCart = useSettledCart();
 
   const initialCartLine = resolvedCart?.lines?.nodes?.find(
     (line) => line.merchandise.id === variant.id,
@@ -156,6 +174,7 @@ export function VariantRow({
   const recalculating = useProductRecalculating(productId);
   const productRate = useB2BProductRate(productId);
   const b2bCurrency = b2bState?.status === "priced" ? b2bState.currency : null;
+  const loaderPriceUnavailable = useB2BPriceUnavailable();
 
   const variantTitle = variant.title === "Default Title" ? "" : variant.title;
 
@@ -242,6 +261,16 @@ export function VariantRow({
     compareUnitPrice = { amount: listMoney.amount, currencyCode };
   }
 
+  // The product page could not get this buyer's B2Bridge prices, so
+  // `variant.price` (and a cart line's own cost) is Shopify's. Only a figure
+  // B2Bridge produced may stand: the cart's B2B line price, or its product
+  // rate. Subscriptions are priced by Shopify either way, as above.
+  const fromB2Bridge = Boolean(
+    !selectedPlanId && (b2bLine || (productRate && variant.price)),
+  );
+  const priceUnavailable =
+    loaderPriceUnavailable && !selectedPlanId && !fromB2Bridge;
+
   return (
     <div className={cn(isOutOfStock && "opacity-50")}>
       {/* mobile layout */}
@@ -285,6 +314,7 @@ export function VariantRow({
                 price={unitPrice}
                 compareAt={compareUnitPrice}
                 recalculating={recalculating}
+                unavailable={priceUnavailable}
               />
             </div>
           </div>
@@ -305,13 +335,13 @@ export function VariantRow({
                   price={totalPrice}
                   compareAt={compareTotalPrice}
                   recalculating={recalculating}
+                  unavailable={priceUnavailable}
                   align="total"
                 />
               </div>
             </div>
             <div className="flex justify-start items-center">
               <QuantityUpdateButtons
-                cart={resolvedCart}
                 variant={variant}
                 selectedPlanId={selectedPlanId}
                 productId={productId}
@@ -322,7 +352,6 @@ export function VariantRow({
           <div className="flex items-center justify-between">
             <div className="flex justify-start items-center">
               <QuantityUpdateButtons
-                cart={resolvedCart}
                 variant={variant}
                 selectedPlanId={selectedPlanId}
                 productId={productId}
@@ -333,6 +362,7 @@ export function VariantRow({
                 price={totalPrice}
                 compareAt={compareTotalPrice}
                 recalculating={recalculating}
+                unavailable={priceUnavailable}
                 align="total"
               />
             </div>
@@ -393,7 +423,6 @@ export function VariantRow({
               </div>
             )}
             <QuantityUpdateButtons
-              cart={resolvedCart}
               variant={variant}
               selectedPlanId={selectedPlanId}
               productId={productId}
@@ -406,6 +435,7 @@ export function VariantRow({
             price={unitPrice}
             compareAt={compareUnitPrice}
             recalculating={recalculating}
+            unavailable={priceUnavailable}
           />
         </div>
         <div className="text-right font-semibold text-base">
@@ -413,6 +443,7 @@ export function VariantRow({
             price={totalPrice}
             compareAt={compareTotalPrice}
             recalculating={recalculating}
+            unavailable={priceUnavailable}
             align="total"
           />
         </div>
@@ -474,7 +505,6 @@ export function VariantRow({
 
         <div className="flex justify-center">
           <QuantityUpdateButtons
-            cart={resolvedCart}
             variant={variant}
             selectedPlanId={selectedPlanId}
             productId={productId}
@@ -485,6 +515,7 @@ export function VariantRow({
             price={unitPrice}
             compareAt={compareUnitPrice}
             recalculating={recalculating}
+            unavailable={priceUnavailable}
           />
         </div>
         <div className="text-right font-semibold text-base">
@@ -492,6 +523,7 @@ export function VariantRow({
             price={totalPrice}
             compareAt={compareTotalPrice}
             recalculating={recalculating}
+            unavailable={priceUnavailable}
             align="total"
           />
         </div>
@@ -502,14 +534,12 @@ export function VariantRow({
 
 interface QuantityUpdateButtonsProps {
   variant: ProductVariantFragment;
-  cart: OptimisticCart<CartApiQueryFragment>;
   selectedPlanId: string | null;
   productId: string;
 }
 
 function QuantityUpdateButtons({
   variant,
-  cart: originalCart,
   selectedPlanId,
   productId,
 }: QuantityUpdateButtonsProps) {
@@ -520,9 +550,10 @@ function QuantityUpdateButtons({
   // that lands is the final one — the tier a quantity has just crossed
   // included, so a number on screen is never one the buyer will not be
   // charged.
-  let { markRecalculating, markSubmitted } = useB2BPricing();
-  const cartAction = usePrefixPathWithLocale("/cart");
-  const cart = useSettledOptimisticCart(originalCart);
+  let { markRecalculating, markSubmitted, markConfirmed } = useB2BPricing();
+  // The store's cart already includes changes Shopify has not confirmed.
+  const cart = useCartData();
+  const confirmedCart = useSettledCart();
   const increment = variant.quantityRule.increment || 1;
   const isOutOfStock = !variant.availableForSale;
 
@@ -533,11 +564,29 @@ function QuantityUpdateButtons({
     return isVariantMatch && isPlanMatch;
   });
 
-  const fetcherKey = `variant-list-${variant.id}-${selectedPlanId ?? "none"}`;
-  const fetcher = useFetcher({ key: fetcherKey });
+  /**
+   * This stepper's own cart change is in flight.
+   *
+   * Changes wait for the previous one rather than overlapping it: the first
+   * add can be what creates the cart, and a second add sent before it settles
+   * would create another one.
+   */
+  const [inFlight, setInFlight] = useState(false);
 
   const serverQuantity = activeLine?.quantity ?? 0;
+  const confirmedQuantity =
+    confirmedCart?.lines?.nodes?.find((line) => {
+      const isVariantMatch = line.merchandise.id === variant.id;
+      const linePlanId = line.sellingPlanAllocation?.sellingPlan?.id || null;
+      return isVariantMatch && linePlanId === selectedPlanId;
+    })?.quantity ?? 0;
   const [pendingDelta, setPendingDelta] = useState(0);
+  // Keep the submitted target visible while Standard Actions replaces the
+  // pending delta with its optimistic line and then Shopify's confirmed line.
+  const [submittedQuantity, setSubmittedQuantity] = useState<number | null>(
+    null,
+  );
+  const submittedCartRef = useRef<typeof confirmedCart>(null);
   /**
    * A removal is in flight.
    *
@@ -549,15 +598,74 @@ function QuantityUpdateButtons({
    */
   let [removing, setRemoving] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingAddIntentRef = useRef<(() => void) | null>(null);
 
-  const displayQuantity = Math.max(0, serverQuantity + pendingDelta);
+  const displayQuantity = Math.max(
+    0,
+    (submittedQuantity ?? serverQuantity) + pendingDelta,
+  );
 
-  function submitCart(action: string, inputs: Record<string, unknown>) {
-    const formData = new FormData();
-    formData.append(CartForm.INPUT_NAME, JSON.stringify({ action, inputs }));
-    markSubmitted(productId);
-    fetcher.submit(formData, { method: "POST", action: cartAction });
+  function markPendingAddIntent() {
+    if (activeLine || pendingAddIntentRef.current) {
+      return;
+    }
+    pendingAddIntentRef.current = beginPendingCartAdd([
+      {
+        merchandiseId: variant.id,
+        quantity: 1,
+        ...(selectedPlanId ? { sellingPlanId: selectedPlanId } : {}),
+      },
+    ]);
   }
+
+  function clearPendingAddIntent() {
+    pendingAddIntentRef.current?.();
+    pendingAddIntentRef.current = null;
+  }
+
+  function submitCart(change: () => Promise<unknown>, target: number) {
+    markSubmitted(productId);
+    submittedCartRef.current = confirmedCart;
+    setSubmittedQuantity(target);
+    setInFlight(true);
+    const request = change();
+    // `addCartLines` has registered the actual pending add synchronously.
+    // Hand the placeholder over without an empty-cart frame between them.
+    clearPendingAddIntent();
+    request
+      .catch((error) => {
+        // A refusal shows as the store's line error and rolls back on its own;
+        // this catches the runtime not being ready.
+        console.error("[variant-list] cart change failed:", error);
+        setSubmittedQuantity(null);
+        markConfirmed(productId);
+      })
+      .finally(() => setInFlight(false));
+  }
+
+  useEffect(() => {
+    if (submittedQuantity === null || inFlight) {
+      return;
+    }
+    // A confirmed cart with the requested quantity takes over without a
+    // visible change. If Shopify adjusted the quantity, use its new cart.
+    if (
+      confirmedQuantity === submittedQuantity ||
+      (submittedCartRef.current &&
+        confirmedCart &&
+        confirmedCart !== submittedCartRef.current)
+    ) {
+      setSubmittedQuantity(null);
+      markConfirmed(productId);
+    }
+  }, [
+    confirmedCart,
+    confirmedQuantity,
+    inFlight,
+    submittedQuantity,
+    markConfirmed,
+    productId,
+  ]);
 
   // Latest-closure ref: reassigned every render so deferred callers (debounce
   // timer, retry effect) always invoke a flush bound to the freshest state.
@@ -568,34 +676,36 @@ function QuantityUpdateButtons({
       debounceRef.current = null;
     }
     if (pendingDelta === 0) {
+      clearPendingAddIntent();
       return;
     }
-    if (fetcher.state !== "idle") {
-      // Wait for the in-flight submission; the retry effect calls back in.
+    if (inFlight || submittedQuantity !== null) {
+      // Wait for the previous change to be confirmed before submitting the
+      // clicks collected while it was in flight.
       return;
     }
 
     const target = Math.max(0, serverQuantity + pendingDelta);
 
-    if (!activeLine || activeLine.isOptimistic) {
+    if (!activeLine || isOptimisticLine(activeLine)) {
       if (pendingDelta > 0) {
-        submitCart(CartForm.ACTIONS.LinesAdd, {
-          lines: [
-            {
-              merchandiseId: variant.id,
-              quantity: pendingDelta,
-              selectedVariant: variant,
-              sellingPlanId: selectedPlanId || undefined,
-            },
-          ],
-        });
+        const quantity = pendingDelta;
+        submitCart(
+          () =>
+            addCartLines([
+              {
+                merchandiseId: variant.id,
+                quantity,
+                ...(selectedPlanId ? { sellingPlanId: selectedPlanId } : {}),
+              },
+            ]),
+          target,
+        );
       }
-    } else if (target === 0) {
-      submitCart(CartForm.ACTIONS.LinesRemove, { lineIds: [activeLine.id] });
     } else {
-      submitCart(CartForm.ACTIONS.LinesUpdate, {
-        lines: [{ id: activeLine.id, quantity: target }],
-      });
+      // `0` removes the line.
+      const lineId = activeLine.id;
+      submitCart(() => setCartLineQuantity(lineId, target), target);
     }
     setPendingDelta(0);
   };
@@ -611,21 +721,23 @@ function QuantityUpdateButtons({
   }
 
   useEffect(() => {
-    if (fetcher.state === "idle") {
+    if (!inFlight) {
       setRemoving(false);
     }
-  }, [fetcher.state]);
+  }, [inFlight]);
 
-  // If a flush was deferred because the fetcher was busy, retry once it idles.
+  // If a flush was deferred because a change was in flight, retry once it
+  // settles.
   useEffect(() => {
     if (
-      fetcher.state === "idle" &&
+      !inFlight &&
+      submittedQuantity === null &&
       pendingDelta !== 0 &&
       !debounceRef.current
     ) {
       flushRef.current?.();
     }
-  }, [fetcher.state, pendingDelta]);
+  }, [inFlight, pendingDelta, submittedQuantity]);
 
   const [inputValue, setInputValue] = useState(String(displayQuantity));
 
@@ -646,6 +758,11 @@ function QuantityUpdateButtons({
 
     if (newQuantity !== displayQuantity) {
       markRecalculating(productId);
+      if (newQuantity > 0 && !activeLine) {
+        markPendingAddIntent();
+      } else if (newQuantity === 0) {
+        clearPendingAddIntent();
+      }
       setPendingDelta(newQuantity - serverQuantity);
       scheduleFlush();
     }
@@ -671,35 +788,44 @@ function QuantityUpdateButtons({
       if (debounceRef.current) {
         clearTimeout(debounceRef.current);
       }
+      pendingAddIntentRef.current?.();
     };
   }, []);
 
   function handleIncrement() {
     markRecalculating(productId);
+    if (displayQuantity === 0) {
+      markPendingAddIntent();
+    }
     setPendingDelta((d) => d + increment);
     scheduleFlush();
   }
 
   function handleDecrement() {
     markRecalculating(productId);
-    setPendingDelta((d) => Math.max(-serverQuantity, d - increment));
+    if (displayQuantity <= increment) {
+      clearPendingAddIntent();
+    }
+    setPendingDelta((d) =>
+      Math.max(-(submittedQuantity ?? serverQuantity), d - increment),
+    );
     scheduleFlush();
   }
 
   function handleRemove() {
-    if (!activeLine || activeLine.isOptimistic) {
+    if (!activeLine || isOptimisticLine(activeLine)) {
       return;
     }
     markRecalculating(productId);
+    clearPendingAddIntent();
     setRemoving(true);
     if (debounceRef.current) {
       clearTimeout(debounceRef.current);
       debounceRef.current = null;
     }
     setPendingDelta(0);
-    submitCart(CartForm.ACTIONS.LinesRemove, {
-      lineIds: [activeLine.id],
-    });
+    const lineId = activeLine.id;
+    submitCart(() => setCartLineQuantity(lineId, 0), 0);
   }
 
   const showTrashButton = Boolean(activeLine) && displayQuantity > 0;

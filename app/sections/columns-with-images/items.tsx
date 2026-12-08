@@ -1,11 +1,11 @@
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   IMAGES_PLACEHOLDERS,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import type { ImageAspectRatio } from "~/types/image";
 
-interface ColumnsWithImagesItemsProps extends HydrogenComponentProps {
+interface ColumnsWithImagesItemsProps extends WeaverseComponentProps {
   gap: number;
   imageAspectRatio: ImageAspectRatio;
   imageBorderRadius?: number;

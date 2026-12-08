@@ -25,16 +25,28 @@ export const MAX_LINES = 250;
 export const MAX_QUANTITY = 1_000_000;
 
 type CartKeySource = {
-  buyerIdentity?: { customer?: { id?: string | null } | null } | null;
+  buyerIdentity?: {
+    customer?: { id?: string | null } | null;
+    countryCode?: string | null;
+    purchasingCompany?: { location?: { id?: string | null } | null } | null;
+  } | null;
   lines?: {
-    nodes?: ReadonlyArray<{
+    nodes?: readonly {
       merchandise?: { id?: string | null } | null;
       quantity: number;
-    }>;
+    }[];
   } | null;
 };
 
-/** The same buyer/market identity on the client and the pricing route. */
+/**
+ * The same buyer and locale on both pricing paths.
+ *
+ * Only fields the server's cart and the cart store always both carry: an
+ * answer whose key differs by any field is dropped, and the cart then shows
+ * Shopify's price (a Germany buyer saw the Canada market's CA$471 that way).
+ * The company location is not here: it is the session's, which the cart need
+ * not mirror; the provider starts over when it changes (`B2BPricingRoot`).
+ */
 export function cartPricingIdentity(
   cart: CartKeySource | null,
   path: string,
@@ -217,6 +229,7 @@ export function classifyFailure(status: number, body: unknown): Failure {
     case "ORDER_LIMIT_VIOLATION":
       return { ...failure, action: "SHOW_ERRORS" };
     case "VARIANT_NOT_FOUND":
+    case "MARKET_PRICE_UNAVAILABLE":
       return { ...failure, action: "DROP_LINES" };
     case "INVALID_REQUEST":
       // Ours to fix: a duplicate variant, a bad id, a quantity out of range.

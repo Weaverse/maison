@@ -1,13 +1,13 @@
 import * as Accordion from "@radix-ui/react-accordion";
 import type {
-  HydrogenComponentProps,
-  HydrogenComponentSchema,
-} from "@weaverse/hydrogen";
+  WeaverseComponentProps,
+  WeaverseComponentSchema,
+} from "@weaverse/hydrogen/react-router";
 import type React from "react";
 import { Image } from "~/components/image";
 import { cn } from "~/utils/cn";
 
-interface AccordionItemProps extends HydrogenComponentProps {
+interface AccordionItemProps extends WeaverseComponentProps {
   title: string;
   content: string;
   icon: string;
@@ -101,7 +101,7 @@ const AccordionItem = (props: AccordionItemProps) => {
 
 export default AccordionItem;
 
-export const schema: HydrogenComponentSchema = {
+export const schema: WeaverseComponentSchema = {
   type: "accordion--item",
   title: "Accordion item",
   settings: [

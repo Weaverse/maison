@@ -1,32 +1,53 @@
 import { XIcon } from "@phosphor-icons/react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { CartForm } from "@shopify/hydrogen";
-import { useTranslation } from "@weaverse/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
-import { useFetcher } from "react-router";
+import { postCartEndpoint } from "~/components/cart/cart-store";
 import type {
   CustomerCompanyLocation,
   CustomerCompanyLocationConnection,
 } from "~/graphql/customer-locations-query.account";
-import { usePrefixPathWithLocale } from "~/hooks/use-prefix-path-with-locale";
+import { CART_BUYER_IDENTITY_PATH } from "~/utils/cart";
 import { useB2BLocation } from "./b2b-location-provider";
-
-const B2B_UPDATE_KEY = "b2b-location-update";
 
 export function B2BLocationSelector() {
   const { t } = useTranslation();
-  const cartAction = usePrefixPathWithLocale("/cart");
   const { company, modalOpen, setModalOpen, companyLocationId } =
     useB2BLocation();
-  const fetcher = useFetcher({ key: B2B_UPDATE_KEY });
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (fetcher.state === "idle" && fetcher.data) {
+  // The location changes the buyer's prices everywhere, so the page reloads
+  // once the cart and the session carry it, as it did before. Shopify can
+  // refuse it for the cart (`userErrors`, answered with a 200): the session
+  // then keeps the previous location, so reloading would quietly show the
+  // old one. Say so instead.
+  async function confirmLocation() {
+    setConfirming(true);
+    setError(null);
+    try {
+      const { userErrors } = await postCartEndpoint<{
+        userErrors?: { message?: string }[];
+      }>(CART_BUYER_IDENTITY_PATH, { companyLocationId: selectedLocationId });
+      if (userErrors?.length) {
+        setError(
+          userErrors
+            .map((userError) => userError.message)
+            .filter(Boolean)
+            .join(" ") || t("b2b.locationNotSet"),
+        );
+        setConfirming(false);
+        return;
+      }
       setModalOpen(false);
       window.location.reload();
+    } catch (caught) {
+      console.error("[b2b] company location could not be set:", caught);
+      setError(t("b2b.locationNotSet"));
+      setConfirming(false);
     }
-  }, [fetcher.state, fetcher.data, setModalOpen]);
+  }
 
   const [selectedLocationId, setSelectedLocationId] =
     useState<string>(companyLocationId);
@@ -127,31 +148,21 @@ export function B2BLocationSelector() {
                 })}
               </div>
 
+              {error ? (
+                <p role="alert" className="text-sm text-red-700">
+                  {error}
+                </p>
+              ) : null}
+
               {/* Confirm Button */}
-              <CartForm
-                key={selectedLocationId}
-                route={cartAction}
-                action={CartForm.ACTIONS.BuyerIdentityUpdate}
-                fetcherKey={B2B_UPDATE_KEY}
-                inputs={{
-                  buyerIdentity: { companyLocationId: selectedLocationId },
-                }}
+              <button
+                type="button"
+                disabled={!selectedLocationId || confirming}
+                className="w-full rounded-(--btn-border-radius) bg-(--btn-primary-bg) px-6 py-[18px] text-base text-(--btn-primary-text) leading-none tracking-[0.28px] transition-opacity hover:opacity-90 disabled:opacity-50"
+                onClick={confirmLocation}
               >
-                {() => (
-                  <button
-                    type="submit"
-                    disabled={!selectedLocationId || fetcher.state !== "idle"}
-                    className="w-full rounded-(--btn-border-radius) bg-(--btn-primary-bg) px-6 py-[18px] text-base text-(--btn-primary-text) leading-none tracking-[0.28px] transition-opacity hover:opacity-90 disabled:opacity-50"
-                    onClick={(event) => {
-                      fetcher.submit(event.currentTarget.form, {
-                        method: "POST",
-                      });
-                    }}
-                  >
-                    {fetcher.state !== "idle" ? "Confirming..." : "Confirm"}
-                  </button>
-                )}
-              </CartForm>
+                {confirming ? "Confirming..." : "Confirm"}
+              </button>
             </div>
           </div>
         </Dialog.Content>

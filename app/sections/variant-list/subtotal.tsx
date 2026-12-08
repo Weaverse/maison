@@ -1,24 +1,26 @@
 import { CircleNotchIcon, TrashIcon } from "@phosphor-icons/react";
-import { CartForm, Money } from "@shopify/hydrogen";
 import type { CurrencyCode } from "@shopify/hydrogen/storefront-api-types";
-import { useTranslation } from "@weaverse/hydrogen";
-import { type FetcherWithComponents, useFetcher } from "react-router";
-import type { ProductVariantFragment } from "storefront-api.generated";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
+import { useState } from "react";
+import type { ProductVariantFragment } from "~/graphql/fragments";
 import { Button } from "~/components/button";
 import {
   useB2BLinesTotal,
   useProductRecalculating,
 } from "~/components/cart/b2b-cart-pricing";
-import { useSettledOptimisticCart } from "~/components/cart/use-settled-cart";
+import { setCartLineQuantity, useCartData } from "~/components/cart/cart-store";
 import { toggleCartDrawer } from "~/components/layout/cart-drawer";
+import {
+  B2BPriceUnavailable,
+  useB2BPriceUnavailable,
+} from "~/components/product/b2b-price-unavailable";
 import { Skeleton } from "~/components/skeleton";
 import { useSelectedLocale } from "~/hooks/use-locale";
-import { usePrefixPathWithLocale } from "~/hooks/use-prefix-path-with-locale";
 import { desktopVariantGrid } from "~/sections/variant-list/grid";
 import { cn } from "~/utils/cn";
+import { Money } from "~/components/money";
 
 type SubtotalProps = {
-  cart: any;
   variants: ProductVariantFragment[];
   productId: string;
   /** Mirrors the table header: the purchase method column only exists with selling plans. */
@@ -36,11 +38,17 @@ function SubtotalAmount({
   subtotal,
   currencyCode,
   recalculating,
+  unavailable,
 }: {
   subtotal: number;
   currencyCode: CurrencyCode;
   recalculating: boolean;
+  /** `subtotal` is Shopify's and B2Bridge's could not be had: show neither. */
+  unavailable?: boolean;
 }) {
+  if (unavailable) {
+    return <B2BPriceUnavailable />;
+  }
   const amount = <Money data={{ amount: String(subtotal), currencyCode }} />;
   if (!recalculating) {
     return amount;
@@ -72,7 +80,6 @@ function SubtotalAmount({
 }
 
 export function Subtotal({
-  cart: originalCart,
   variants,
   productId,
   hasPurchaseMethod = false,
@@ -83,7 +90,8 @@ export function Subtotal({
   let subtotal = 0;
   let currencyCode: CurrencyCode = locale.currency as CurrencyCode;
   let existingLineIds: string[] = [];
-  const cart = useSettledOptimisticCart(originalCart);
+  // The store's cart already includes changes Shopify has not confirmed.
+  const cart = useCartData();
 
   const currentProductVariantIds = variants.map((v) => v.id);
   const currentProductLines = (cart?.lines?.nodes ?? []).filter((line) =>
@@ -115,6 +123,10 @@ export function Subtotal({
     subtotal = b2bTotal.amount;
     currencyCode = b2bTotal.currency as CurrencyCode;
   }
+  // Without B2Bridge's total the figure above is the lines' Shopify cost,
+  // which is not what this buyer pays.
+  const priceUnavailable =
+    useB2BPriceUnavailable() && !b2bTotal && currentProductLines.length > 0;
 
   return (
     <>
@@ -140,6 +152,7 @@ export function Subtotal({
                 <div className="text-sm">{t("cart.subtotalLabel")}</div>
                 <div className="font-semibold">
                   <SubtotalAmount
+                    unavailable={priceUnavailable}
                     subtotal={subtotal}
                     currencyCode={currencyCode}
                     recalculating={recalculating}
@@ -173,6 +186,7 @@ export function Subtotal({
               <div className="text-base">{t("cart.subtotalLabel")}</div>
               <div className="font-semibold text-base">
                 <SubtotalAmount
+                  unavailable={priceUnavailable}
                   subtotal={subtotal}
                   currencyCode={currencyCode}
                   recalculating={recalculating}
@@ -208,6 +222,7 @@ export function Subtotal({
             <div className="text-base">{t("cart.subtotalLabel")}</div>
             <div className="font-semibold text-base">
               <SubtotalAmount
+                unavailable={priceUnavailable}
                 subtotal={subtotal}
                 currencyCode={currencyCode}
                 recalculating={recalculating}
@@ -225,12 +240,9 @@ export function Subtotal({
 
 function RemoveAllFromCartButton({ lineIds }: { lineIds: string[] }) {
   const { t } = useTranslation();
-  const cartAction = usePrefixPathWithLocale("/cart");
-  const fetcher = useFetcher({
-    key: "variant-list",
-  });
+  const [removing, setRemoving] = useState(false);
 
-  if (fetcher.state !== "idle") {
+  if (removing) {
     return (
       <div>
         <CircleNotchIcon size={24} className="animate-spin" />
@@ -241,24 +253,28 @@ function RemoveAllFromCartButton({ lineIds }: { lineIds: string[] }) {
     return null;
   }
 
+  // One removal per line: the cart store projects and rolls back each line on
+  // its own, and does not project a change that removes several at once.
+  async function removeAll() {
+    setRemoving(true);
+    try {
+      await Promise.all(lineIds.map((id) => setCartLineQuantity(id, 0)));
+    } catch (error) {
+      console.error("[variant-list] removing the lines failed:", error);
+    } finally {
+      setRemoving(false);
+    }
+  }
+
   return (
-    <CartForm
-      route={cartAction}
-      action={CartForm.ACTIONS.LinesRemove}
-      inputs={{ lineIds }}
-      fetcherKey="variant-list"
+    <Button
+      className="flex items-center gap-1 text-base"
+      variant="underline"
+      type="button"
+      onClick={removeAll}
     >
-      {(fetcher: FetcherWithComponents<any>) => (
-        <Button
-          className="flex items-center gap-1 text-base"
-          variant="underline"
-          type="submit"
-          disabled={fetcher.state !== "idle"}
-        >
-          <TrashIcon className="size-4" aria-hidden="true" />
-          <span>{t("product.removeAll")}</span>
-        </Button>
-      )}
-    </CartForm>
+      <TrashIcon className="size-4" aria-hidden="true" />
+      <span>{t("product.removeAll")}</span>
+    </Button>
   );
 }

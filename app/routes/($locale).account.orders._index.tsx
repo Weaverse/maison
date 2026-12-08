@@ -1,20 +1,17 @@
-import {
-  flattenConnection,
-  getPaginationVariables,
-  Money,
-  Pagination,
-} from "@shopify/hydrogen";
-import { useTranslation } from "@weaverse/hydrogen";
-import type {
-  CustomerOrdersFragment,
-  OrderItemFragment,
-} from "customer-account-api.generated";
+import { gql } from "@shopify/hydrogen/customer-account";
+import { flattenConnection } from "@shopify/hydrogen";
+import { useTranslation } from "@weaverse/hydrogen/react-router";
+import type { CustomerAccountResultOf } from "~/utils/customer-account";
 import type * as React from "react";
 import type { LoaderFunctionArgs } from "react-router";
 import { Link, type MetaFunction, useLoaderData } from "react-router";
+import { Money } from "~/components/money";
+import { Pagination } from "~/components/pagination";
+import { getPaginationVariables } from "~/utils/pagination";
 
 // https://shopify.dev/docs/api/customer/latest/objects/Order
-const ORDER_ITEM_FRAGMENT = `#graphql
+const ORDER_ITEM_FRAGMENT = gql(
+  `
   fragment OrderItem on Order {
     totalPrice {
       amount
@@ -30,10 +27,12 @@ const ORDER_ITEM_FRAGMENT = `#graphql
     number
     processedAt
   }
-` as const;
+`,
+);
 
 // https://shopify.dev/docs/api/customer/latest/objects/Customer
-const CUSTOMER_ORDERS_FRAGMENT = `#graphql
+const CUSTOMER_ORDERS_FRAGMENT = gql(
+  `
   fragment CustomerOrders on Customer {
     orders(
       sortKey: PROCESSED_AT,
@@ -54,13 +53,15 @@ const CUSTOMER_ORDERS_FRAGMENT = `#graphql
       }
     }
   }
-  ${ORDER_ITEM_FRAGMENT}
-` as const;
+
+`,
+  [ORDER_ITEM_FRAGMENT],
+);
 
 // https://shopify.dev/docs/api/customer/latest/queries/customer
-const CUSTOMER_ORDERS_QUERY = `#graphql
-  ${CUSTOMER_ORDERS_FRAGMENT}
-  query CustomerOrders(
+const CUSTOMER_ORDERS_QUERY = gql(
+  `
+query CustomerOrders(
     $endCursor: String
     $first: Int
     $last: Int
@@ -70,7 +71,9 @@ const CUSTOMER_ORDERS_QUERY = `#graphql
       ...CustomerOrders
     }
   }
-` as const;
+`,
+  [CUSTOMER_ORDERS_FRAGMENT],
+);
 
 export const meta: MetaFunction = () => {
   return [{ title: "Orders" }];
@@ -81,7 +84,7 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
     pageBy: 20,
   });
 
-  const { data, errors } = await context.customerAccount.query(
+  const { data, errors } = await context.customerAccount.graphql(
     CUSTOMER_ORDERS_QUERY,
     {
       variables: {
@@ -189,3 +192,8 @@ function OrderItem({ order }: { order: OrderItemFragment }) {
     </>
   );
 }
+
+type CustomerOrdersFragment = NonNullable<
+  CustomerAccountResultOf<typeof CUSTOMER_ORDERS_QUERY>["customer"]
+>;
+type OrderItemFragment = CustomerOrdersFragment["orders"]["nodes"][number];

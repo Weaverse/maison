@@ -1,9 +1,9 @@
 import * as Accordion from "@radix-ui/react-accordion";
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   useTranslation,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import clsx from "clsx";
 import { Link, useLoaderData } from "react-router";
 import type { loader as productLoader } from "~/routes/($locale).products.$productHandle";
@@ -14,7 +14,7 @@ function getExcerpt(text: string) {
   return match?.length ? match[0] : text;
 }
 
-interface CollapsibleDetailsProps extends HydrogenComponentProps {
+interface CollapsibleDetailsProps extends WeaverseComponentProps {
   ref: React.Ref<HTMLDivElement>;
   showShippingPolicy: boolean;
   showRefundPolicy: boolean;

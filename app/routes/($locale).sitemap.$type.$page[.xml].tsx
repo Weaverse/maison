@@ -1,13 +1,16 @@
-import { getSitemap } from "@shopify/hydrogen";
+import { gql } from "@shopify/hydrogen";
 import type { LoaderFunctionArgs } from "react-router";
 import { DEFAULT_LOCALE } from "~/utils/const";
 import { intlLocale } from "~/utils/locale";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { unwrapStorefront } from "~/utils/storefront";
+import { getSitemap } from "~/.server/sitemap";
 // Match Shopify's own sitemap pagination so the page numbers in the index
 // (`sitemap/articles/1.xml`, `.../2.xml`, …) keep meaning the same thing.
 const ARTICLES_PER_SITEMAP_PAGE = 250;
 
-const BLOGS_QUERY = `#graphql
+const BLOGS_QUERY = gql(`
   query SitemapBlogs($first: Int!, $after: String) {
     blogs(first: $first, after: $after) {
       nodes {
@@ -19,9 +22,9 @@ const BLOGS_QUERY = `#graphql
       }
     }
   }
-` as const;
+`);
 
-const BLOG_ARTICLES_QUERY = `#graphql
+const BLOG_ARTICLES_QUERY = gql(`
   query SitemapBlogArticles(
     $blogHandle: String!
     $first: Int!
@@ -45,7 +48,7 @@ const BLOG_ARTICLES_QUERY = `#graphql
       }
     }
   }
-` as const;
+`);
 
 type ArticleSitemapNode = {
   handle: string;
@@ -98,9 +101,12 @@ async function articlesSitemap({
         nodes: Array<{ handle: string }>;
         pageInfo: { hasNextPage: boolean; endCursor: string | null };
       };
-    } = await storefront.query(BLOGS_QUERY, {
-      variables: { first: 250, after: blogsAfter },
-    });
+    } = await storefront
+      .graphql(BLOGS_QUERY, {
+        variables: { first: 250, after: blogsAfter },
+        cache: CACHE_DEFAULT,
+      })
+      .then(unwrapStorefront);
     blogHandles.push(...data.blogs.nodes.map((blog) => blog.handle));
     if (!data.blogs.pageInfo.hasNextPage) {
       break;
@@ -118,13 +124,16 @@ async function articlesSitemap({
             pageInfo: { hasNextPage: boolean; endCursor: string | null };
           };
         } | null;
-      } = await storefront.query(BLOG_ARTICLES_QUERY, {
-        variables: {
-          blogHandle,
-          first: ARTICLES_PER_SITEMAP_PAGE,
-          after: articlesAfter,
-        },
-      });
+      } = await storefront
+        .graphql(BLOG_ARTICLES_QUERY, {
+          variables: {
+            blogHandle,
+            first: ARTICLES_PER_SITEMAP_PAGE,
+            after: articlesAfter,
+          },
+          cache: CACHE_DEFAULT,
+        })
+        .then(unwrapStorefront);
       if (!data.blog) {
         break;
       }

@@ -1,14 +1,17 @@
-import { Pagination } from "@shopify/hydrogen";
-import { createSchema, type HydrogenComponentProps } from "@weaverse/hydrogen";
+import {
+  createSchema,
+  type WeaverseComponentProps,
+} from "@weaverse/hydrogen/react-router";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
 import { useLoaderData } from "react-router";
-import type { CollectionsQuery } from "storefront-api.generated";
+import type { CollectionsQuery } from "~/routes/($locale).collections._index";
 import { variants } from "~/components/link";
 import type { ImageAspectRatio } from "~/types/image";
 import { cn } from "~/utils/cn";
 import { getImageLoadingPriority } from "~/utils/image";
 import { CollectionCard } from "./collection-card";
+import { Pagination } from "~/components/pagination";
 
 const gridVariants = cva("grid w-full", {
   variants: {
@@ -45,7 +48,7 @@ const gridVariants = cva("grid w-full", {
 });
 
 interface CollectionsItemsProps
-  extends VariantProps<typeof gridVariants>, HydrogenComponentProps {
+  extends VariantProps<typeof gridVariants>, WeaverseComponentProps {
   prevButtonText: string;
   nextButtonText: string;
   imageAspectRatio: ImageAspectRatio;

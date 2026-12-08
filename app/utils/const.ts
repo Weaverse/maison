@@ -24,6 +24,41 @@ export const VIETNAM_LOCALE: I18nLocale = Object.freeze({
 });
 
 /**
+ * The other language in each market. The footer chooses the display language
+ * only: these keep the market (and its prices and currency) of the page, and
+ * changing between them never touches the cart.
+ */
+export const CANADA_VIETNAMESE_LOCALE: I18nLocale = Object.freeze({
+  label: "Canada · Tiếng Việt · CAD",
+  language: "VI",
+  country: "CA",
+  currency: "CAD",
+  pathPrefix: "/vi-ca",
+  countryName: "Canada",
+  languageName: "Tiếng Việt",
+});
+
+export const VIETNAM_ENGLISH_LOCALE: I18nLocale = Object.freeze({
+  label: "Việt Nam · English · VND",
+  language: "EN",
+  country: "VN",
+  currency: "VND",
+  pathPrefix: "/en-vn",
+  countryName: "Việt Nam",
+  languageName: "English",
+});
+
+/**
+ * Where Weaverse Studio keeps each language's content: English under the
+ * default locale, Vietnamese under vi-VN. A pair such as vi-CA reads the
+ * language's content from here (`weaverseContentLocale`).
+ */
+export const CONTENT_LOCALES: readonly I18nLocale[] = Object.freeze([
+  DEFAULT_LOCALE,
+  VIETNAM_LOCALE,
+]);
+
+/**
  * Only publish locales whose storefront translation catalog is complete.
  * Shopify Markets must also have the locale live before it reaches the
  * production selector — `loadStoreLocalization` intersects this list with what
@@ -32,6 +67,8 @@ export const VIETNAM_LOCALE: I18nLocale = Object.freeze({
  */
 export const SUPPORTED_LOCALES: readonly I18nLocale[] = Object.freeze([
   DEFAULT_LOCALE,
+  CANADA_VIETNAMESE_LOCALE,
+  VIETNAM_ENGLISH_LOCALE,
   VIETNAM_LOCALE,
 ]);
 

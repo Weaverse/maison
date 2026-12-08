@@ -1,8 +1,8 @@
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   useTranslation,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
 import { Children, useRef } from "react";
@@ -23,7 +23,7 @@ const arrowButtonVariants = cva("p-4 pointer-events-auto", {
 });
 
 interface TestimonialsItemsProps
-  extends VariantProps<typeof arrowButtonVariants>, HydrogenComponentProps {
+  extends VariantProps<typeof arrowButtonVariants>, WeaverseComponentProps {
   ref?: React.Ref<HTMLDivElement>;
   gap?: number;
   mobileCarouselItems?: number;

@@ -1,47 +1,35 @@
-import type { HydrogenSession } from "@shopify/hydrogen";
+import { WeaverseClient } from "@weaverse/hydrogen/react-router";
+import { createServerCart } from "~/.server/cart";
+import { resolveCartOwnership } from "~/.server/cart-ownership";
+import { createCustomerAccount } from "~/.server/customer-account";
+import { AppSession } from "~/.server/session";
 import {
-  cartGetIdDefault,
-  cartSetIdDefault,
-  createHydrogenContext,
-} from "@shopify/hydrogen";
-import { WeaverseClient } from "@weaverse/hydrogen";
-import {
-  createCookieSessionStorage,
-  type Session,
-  type SessionStorage,
-} from "react-router";
-import {
-  CART_MUTATION_FRAGMENT,
-  CART_QUERY_FRAGMENT,
-} from "~/graphql/cart-fragments";
-import {
-  type CartCustomerSubject,
-  currentCartCustomerSubject,
-} from "~/utils/cart-owner.account";
-import {
-  type AdoptionOutcome,
-  adoptionDisposition,
-  adoptionOutcome,
-  type CartOwnerMarker,
-  cartGate,
-  withheldCartContext,
-} from "~/utils/cart-ownership";
-import {
-  getRequestI18n,
-  loadStoreLocalization,
-} from "~/utils/localization.server";
+  createRequestStorefront,
+  resolveRequestLocale,
+  type Storefront,
+} from "~/.server/storefront";
+import { CONTENT_LOCALES } from "~/utils/const";
+import { loadStoreLocalization } from "~/utils/localization.server";
 import { components } from "~/weaverse/components";
 import { getThemeSchema } from "~/weaverse/schema.server";
 
-const additionalContext = {} as const;
-
-type AdditionalContext = typeof additionalContext;
-
-declare global {
-  interface HydrogenAdditionalContext extends AdditionalContext {}
-}
-
-export async function createHydrogenRouterContext(
+/**
+ * The per-request values every loader and action reads from `context`.
+ *
+ * Hydrogen 2026.10 has no `createHydrogenContext()`; the theme builds the
+ * same shape itself and `server.ts` copies it onto React Router's context, so
+ * loaders keep reading `context.storefront`, `context.weaverse` and friends
+ * (typed in `env.d.ts`).
+ *
+ * The shopper's cart is served by Hydrogen's cart handlers, registered in
+ * `server.ts`, and read in the browser through the cart store.
+ * `context.cart` is only for the server-side flows that change it outside
+ * the store (`createServerCart`). `cartOwnership` is the theme's verdict on
+ * the request's cart (see `resolveCartOwnership`); `server.ts` enforces it
+ * before any handler or route runs, and `context.cart` only ever holds the
+ * cart it allowed.
+ */
+export async function createAppContext(
   request: Request,
   env: Env,
   executionContext: ExecutionContext,
@@ -55,232 +43,90 @@ export async function createHydrogenRouterContext(
     caches.open("hydrogen"),
     AppSession.init(request, [env.SESSION_SECRET]),
   ]);
-
-  let allowedCartId = cartGetIdDefault(request.headers)();
-  let cartWasReset = false;
-  let cartHandlerStale = false;
-  let cartIdentityUnavailable = false;
-  let customerSubject: CartCustomerSubject;
-  const cartCookieWriter = cartSetIdDefault();
-  const cartResponseHeaders = new Headers();
-
-  function setCartId(cartId: string) {
-    if (customerSubject === undefined || cartIdentityUnavailable) {
-      throw new Response("Cart identity unavailable", { status: 503 });
-    }
-    allowedCartId = cartId;
-    session.set("cartOwner", {
-      cartId,
-      customerSubject,
-    } satisfies CartOwnerMarker);
-    return cartCookieWriter(cartId);
-  }
-
-  function makeHydrogenContext() {
-    return createHydrogenContext(
-      {
-        env,
-        request,
-        cache,
-        waitUntil,
-        session,
-        i18n: getRequestI18n(request),
-        cart: {
-          getId: () => allowedCartId,
-          setId: setCartId,
-          queryFragment: CART_QUERY_FRAGMENT,
-          mutateFragment: CART_MUTATION_FRAGMENT,
-        },
-        customerAccount: {
-          useCustomAuthDomain: true,
-        },
-      },
-      additionalContext,
-    );
-  }
-
-  let hydrogenContext = makeHydrogenContext();
-  customerSubject = await currentCartCustomerSubject(
-    hydrogenContext.customerAccount,
+  const storefront = createRequestStorefront({
+    request,
+    env,
+    cache,
+    waitUntil,
+  });
+  const customerAccount = createCustomerAccount({
+    env,
+    request,
     session,
-  );
-
-  function resetCart() {
-    allowedCartId = undefined;
-    cartWasReset = true;
-    cartHandlerStale = true;
-    session.unset("cartOwner");
-  }
-
-  /**
-   * Hold the cart back for this request without giving it up.
-   *
-   * The cookie and the signed marker stay as they are, so the next request
-   * can try again; this one neither reads the cart nor lets anything write to
-   * it. For the times we could not establish who is asking, or could not
-   * reach Shopify to hand a guest cart over — neither of which says the cart
-   * has stopped being the shopper's.
-   */
-  function withholdCart() {
-    // Only worth rebuilding the handler if it had an id to forget.
-    cartHandlerStale = cartHandlerStale || allowedCartId !== undefined;
-    allowedCartId = undefined;
-    cartIdentityUnavailable = true;
-  }
-
-  // Asked before `allowedCartId` is consulted: an account we cannot identify
-  // must not reach Shopify at all, cart cookie or no cart cookie. See
-  // `cartGate` for what the no-cookie case used to cost.
-  const gate = cartGate({
-    customerSubject,
-    cartId: allowedCartId,
-    marker: session.get("cartOwner") as unknown,
+    storefront,
   });
 
-  if (gate === "withhold") {
-    // Keep the signed marker and cookie for a later retry, but never expose
-    // the cart while the account's identity is uncertain.
-    withholdCart();
-  } else if (gate === "reset") {
-    resetCart();
-  } else if (gate === "adopt") {
-    // Shopify answering and refusing is a different thing from Shopify
-    // not answering: see `adoptionOutcome`. A refusal gives the cart up;
-    // an unreachable Shopify holds it back for this request and tries
-    // again on the next, so a 503 mid-sign-in costs nobody their cart.
-    let outcome: AdoptionOutcome = "unreachable";
-    try {
-      const buyer = await hydrogenContext.customerAccount.getBuyer();
-      if (!buyer?.customerAccessToken) {
-        throw new Error("Customer access token unavailable");
-      }
-      const result = await hydrogenContext.cart.updateBuyerIdentity({
-        customerAccessToken: buyer.customerAccessToken,
-        companyLocationId: buyer.companyLocationId ?? null,
-      });
-      outcome = adoptionOutcome(result);
-      if (outcome === "adopted") {
-        const cartIdChanged = result.cart.id !== allowedCartId;
-        const headers = hydrogenContext.cart.setCartId(result.cart.id);
-        if (cartIdChanged) {
-          cartHandlerStale = true;
-          for (const cookie of headers.getSetCookie()) {
-            cartResponseHeaders.append("Set-Cookie", cookie);
-          }
-        }
-      }
-    } catch (error) {
-      console.warn("[cart] guest cart adoption failed:", error);
-      outcome = adoptionOutcome(null, error);
-    }
-    const disposition = adoptionDisposition(outcome);
-    if (disposition === "release") {
-      resetCart();
-    } else if (disposition === "withhold") {
-      withholdCart();
-    }
-  }
-
-  // Hydrogen captures the first cart ID inside createCartHandler. Changing the
-  // getId callback's value alone cannot revoke that captured ID.
-  if (cartHandlerStale) {
-    hydrogenContext = makeHydrogenContext();
-  }
-
-  // Both ways a cart is withheld end here: an account we could not identify,
-  // and a guest cart Shopify would not take while it was being handed over.
-  if (cartIdentityUnavailable) {
-    // Reading the cart returns null because this handler has no allowed ID.
-    // Block every mutation before it can create or alter a Shopify cart.
-    hydrogenContext = withheldCartContext(hydrogenContext);
-  }
-
   // Shopify Markets decides what is live; the theme decides what it has a
-  // catalog for. This needs the Storefront client, so it runs after the
-  // context exists rather than inside it.
-  const localization = await loadStoreLocalization(
-    hydrogenContext.storefront,
-    request,
-  );
+  // catalog for. Both need the Storefront client, so they run after it
+  // exists.
+  const [localization, cartOwnership] = await Promise.all([
+    loadStoreLocalization(storefront, request),
+    resolveCartOwnership({ request, session, storefront, customerAccount }),
+  ]);
 
   const weaverse = new WeaverseClient({
-    ...hydrogenContext,
-    request,
+    storefront,
+    // The theme locale, with its `pathPrefix` and `label` for Studio. Its
+    // content is the language's (`weaverseContentLocale`); the Storefront
+    // client above keeps the request's market for prices.
+    locale: weaverseContentLocale(resolveRequestLocale(request)),
+    env,
     cache,
+    waitUntil,
+    request,
+    customerAccount,
     themeSchema: getThemeSchema(localization),
     components,
   });
 
-  // `Object.assign` mutates and returns the same instance, so returning it
-  // directly keeps the RouterContextProvider intact while letting the added
-  // properties reach the context type.
-  return Object.assign(hydrogenContext, {
-    weaverse,
+  return {
+    env,
+    cache,
+    waitUntil,
+    session,
+    storefront,
+    customerAccount,
     localization,
-    get cartWasReset() {
-      return cartWasReset;
-    },
-    cartIdentityUnavailable,
-    cartResponseHeaders,
-  });
+    weaverse,
+    cartOwnership,
+    /**
+     * The allowed cart, for server-side flows that change it outside the
+     * cart store (B2Bridge, add-by-URL). See `createServerCart`.
+     */
+    cart: createServerCart({
+      request,
+      storefront,
+      cartId: cartOwnership.cartId,
+      identityUnavailable: cartOwnership.identityUnavailable,
+    }),
+  };
 }
 
-class AppSession implements HydrogenSession {
-  isPending = false;
-  readonly #sessionStorage: SessionStorage;
-  readonly #session: Session;
+export type AppContext = Awaited<ReturnType<typeof createAppContext>>;
 
-  constructor(sessionStorage: SessionStorage, session: Session) {
-    this.#sessionStorage = sessionStorage;
-    this.#session = session;
+export type { Storefront };
+
+/**
+ * The locale Weaverse reads content for: the request's, or, for a language
+ * shown in another market (vi-CA), the locale that holds that language's
+ * content (vi-VN), keeping the request's path prefix for links.
+ */
+export function weaverseContentLocale<
+  T extends { language: string; country: string; pathPrefix: string },
+>(locale: T): T {
+  if (
+    CONTENT_LOCALES.some(
+      (content) =>
+        content.language === locale.language &&
+        content.country === locale.country,
+    )
+  ) {
+    return locale;
   }
-
-  static async init(request: Request, secrets: string[]) {
-    const storage = createCookieSessionStorage({
-      cookie: {
-        name: "session",
-        httpOnly: true,
-        path: "/",
-        sameSite: "lax",
-        secrets,
-      },
-    });
-
-    const session = await storage
-      .getSession(request.headers.get("Cookie"))
-      .catch(() => storage.getSession());
-
-    return new AppSession(storage, session);
-  }
-
-  get has() {
-    return this.#session.has;
-  }
-
-  get get() {
-    return this.#session.get;
-  }
-
-  get flash() {
-    return this.#session.flash;
-  }
-
-  get unset() {
-    this.isPending = true;
-    return this.#session.unset;
-  }
-
-  get set() {
-    this.isPending = true;
-    return this.#session.set;
-  }
-
-  destroy() {
-    return this.#sessionStorage.destroySession(this.#session);
-  }
-
-  commit() {
-    this.isPending = false;
-    return this.#sessionStorage.commitSession(this.#session);
-  }
+  const content = CONTENT_LOCALES.find(
+    (candidate) => candidate.language === locale.language,
+  );
+  return content
+    ? { ...locale, ...content, pathPrefix: locale.pathPrefix }
+    : locale;
 }

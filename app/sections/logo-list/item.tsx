@@ -1,9 +1,9 @@
 import {
   createSchema,
-  type HydrogenComponentProps,
+  type WeaverseComponentProps,
   IMAGES_PLACEHOLDERS,
   type WeaverseImage,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
 import { Image } from "~/components/image";
@@ -30,7 +30,7 @@ const variants = cva("relative overflow-hidden aspect-[16/9]", {
 });
 
 interface LogoListItemProps
-  extends HydrogenComponentProps, VariantProps<typeof variants> {
+  extends WeaverseComponentProps, VariantProps<typeof variants> {
   src?: WeaverseImage;
   altText?: string;
   ref?: React.Ref<HTMLDivElement>;

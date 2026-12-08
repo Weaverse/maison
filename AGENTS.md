@@ -4,7 +4,7 @@ This file provides guidance to AI agents (Claude, GitHub Copilot, Cursor, etc.) 
 
 ## Project Overview
 
-This is **Maison**, a B2B Shopify Hydrogen theme powered by Weaverse - a visual page builder for Hydrogen storefronts. The project is built with React 19, TypeScript, React Router 7, and Tailwind CSS v4. It uses Vite+ for linting and formatting. Vite+ checks need Node.js 22.18+ or 24.11+ on those release lines.
+This is **Maison**, a B2B Shopify Hydrogen theme powered by Weaverse - a visual page builder for Hydrogen storefronts. The project is built with React 19, TypeScript, React Router 7, and Tailwind CSS v4. It runs on Node.js `^22.18.0 || ^24.11.0` and uses Vite+ for linting and formatting.
 
 ## Architecture Overview
 

@@ -1,9 +1,5 @@
-import { CacheCustom, type Storefront } from "@shopify/hydrogen";
-import type {
-  CountryCode,
-  CurrencyCode,
-  LanguageCode,
-} from "@shopify/hydrogen/storefront-api-types";
+import { Cache, gql } from "@shopify/hydrogen";
+import type { Storefront } from "~/.server/storefront";
 import type { I18nLocale, StoreLocalization } from "~/types/locale";
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "~/utils/const";
 import {
@@ -13,30 +9,6 @@ import {
   localePathPrefix,
   selectSupportedLiveLocales,
 } from "~/utils/locale";
-
-type Language = {
-  isoCode: LanguageCode;
-  name: string;
-  endonymName?: string | null;
-};
-
-type LocalizationQueryData = {
-  localization: {
-    country: {
-      isoCode: CountryCode;
-      name: string;
-      currency: { isoCode: CurrencyCode };
-    };
-    language: Language;
-    availableLanguages: Language[];
-    availableCountries: Array<{
-      isoCode: CountryCode;
-      name: string;
-      currency: { isoCode: CurrencyCode };
-      availableLanguages: Language[];
-    }>;
-  };
-};
 
 /**
  * Resolve which locales this request may use.
@@ -52,10 +24,13 @@ export async function loadStoreLocalization(
   request: Request,
 ): Promise<StoreLocalization> {
   try {
-    const { localization } = await storefront.query<LocalizationQueryData>(
-      LOCALIZATION_QUERY,
-      { cache: CacheCustom({ maxAge: 10, staleWhileRevalidate: 0 }) },
-    );
+    const { data, errors } = await storefront.graphql(LOCALIZATION_QUERY, {
+      cache: Cache({ maxAge: 10, staleWhileRevalidate: 0 }),
+    });
+    if (errors?.length || !data) {
+      throw new Error(errors?.[0]?.message ?? "No localization data");
+    }
+    const { localization } = data;
 
     const liveLocales = localization.availableCountries.flatMap((country) => {
       // The active country reports its languages in two places; merge them so a
@@ -68,18 +43,30 @@ export async function loadStoreLocalization(
             )
           : country.availableLanguages;
 
-      return countryLanguages.map<I18nLocale>((language) => ({
-        label: `${country.name} · ${language.endonymName || language.name} · ${country.currency.isoCode}`,
-        language: language.isoCode,
-        country: country.isoCode,
-        currency: country.currency.isoCode,
-        pathPrefix: localePathPrefix({
-          language: language.isoCode,
-          country: country.isoCode,
-        }),
-        countryName: country.name,
-        languageName: language.endonymName || language.name,
-      }));
+      return countryLanguages.flatMap<I18nLocale>((language) => {
+        // Only the theme's own locales survive `selectSupportedLiveLocales`
+        // below, so match against them here; that also narrows Shopify's
+        // codes to the ones Hydrogen's locale type accepts.
+        const supported = SUPPORTED_LOCALES.find(
+          (locale) =>
+            locale.language === language.isoCode &&
+            locale.country === country.isoCode,
+        );
+        if (!supported) {
+          return [];
+        }
+        return [
+          {
+            label: `${country.name} · ${language.endonymName || language.name} · ${country.currency.isoCode}`,
+            language: supported.language,
+            country: supported.country,
+            currency: country.currency.isoCode,
+            pathPrefix: localePathPrefix(supported),
+            countryName: country.name,
+            languageName: language.endonymName || language.name,
+          },
+        ];
+      });
     });
 
     const supportedLiveLocales = selectSupportedLiveLocales(
@@ -129,7 +116,7 @@ function resolveSelected(
   );
 }
 
-function mergeLanguages<T extends { isoCode: LanguageCode }>(
+function mergeLanguages<T extends { isoCode: string }>(
   ...languageGroups: T[][]
 ) {
   return Array.from(
@@ -142,8 +129,8 @@ function mergeLanguages<T extends { isoCode: LanguageCode }>(
 /**
  * The locale for a request, resolved from its URL alone.
  *
- * `createHydrogenContext` needs an i18n value before the Storefront client
- * exists, so this cannot wait on Shopify. It trusts `SUPPORTED_LOCALES`;
+ * The Storefront client needs a locale before it exists, so this cannot wait
+ * on Shopify. It trusts `SUPPORTED_LOCALES`;
  * `loadStoreLocalization` then narrows that to what is actually live.
  */
 export function getRequestI18n(request: Request): I18nLocale {
@@ -158,7 +145,7 @@ export function getRequestI18n(request: Request): I18nLocale {
   );
 }
 
-const LOCALIZATION_QUERY = `#graphql
+const LOCALIZATION_QUERY = gql(`
   query storeLocalization {
     localization {
       country {
@@ -188,4 +175,4 @@ const LOCALIZATION_QUERY = `#graphql
       }
     }
   }
-` as const;
+`);

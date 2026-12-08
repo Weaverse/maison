@@ -1,12 +1,15 @@
+import { gql } from "@shopify/hydrogen";
 import {
-  type ComponentLoaderArgs,
+  type WeaverseComponentLoaderArgs,
   createSchema,
   type WeaverseBlog,
-} from "@weaverse/hydrogen";
+} from "@weaverse/hydrogen/react-router";
 import { backgroundInputs } from "~/components/background-image";
 import type { SectionProps } from "~/components/section";
 import { layoutInputs, Section } from "~/components/section";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { unwrapStorefront } from "~/utils/storefront";
 interface ArticlesData {
   blog?: WeaverseBlog;
   articlesToShow: number;
@@ -32,7 +35,7 @@ export default function Articles(props: ArticlesProps) {
   );
 }
 
-const BLOG_QUERY = `#graphql
+const BLOG_QUERY = gql(`
 query BlogSingle(
     $country: CountryCode
     $language: LanguageCode
@@ -65,20 +68,24 @@ query BlogSingle(
       }
     }
   }
-` as const;
+`);
 
 export type ArticlesLoaderData = Awaited<ReturnType<typeof loader>>;
 
-export const loader = async (args: ComponentLoaderArgs<ArticlesData>) => {
+export const loader = async (
+  args: WeaverseComponentLoaderArgs<ArticlesData>,
+) => {
   let { weaverse, data } = args;
   let { storefront } = weaverse;
   if (data.blog?.handle) {
-    const res = await storefront.query(BLOG_QUERY, {
-      variables: {
-        blogHandle: data.blog.handle,
-        language: storefront.i18n.language,
-      },
-    });
+    const res = await storefront
+      .graphql(BLOG_QUERY, {
+        variables: {
+          blogHandle: data.blog.handle,
+        },
+        cache: CACHE_DEFAULT,
+      })
+      .then(unwrapStorefront);
 
     return {
       articles: res?.blog?.articles?.nodes ?? [],

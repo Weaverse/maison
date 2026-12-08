@@ -1,4 +1,4 @@
-import type { HydrogenThemeSchema } from "@weaverse/hydrogen";
+import type { WeaverseThemeSchema } from "@weaverse/hydrogen/react-router";
 import enUS from "~/locales/en.json";
 import type { StoreLocalization } from "~/types/locale";
 import {
@@ -114,7 +114,7 @@ function socialSlots(prefix: string, defaults: string[]) {
   ];
 }
 
-export const themeSchema: HydrogenThemeSchema = {
+export const themeSchema: WeaverseThemeSchema = {
   info: {
     version,
     author: "Weaverse",
@@ -1324,7 +1324,7 @@ export const themeSchema: HydrogenThemeSchema = {
 export function getThemeSchema({
   availableLocales,
   defaultLocale,
-}: StoreLocalization): HydrogenThemeSchema {
+}: StoreLocalization): WeaverseThemeSchema {
   return {
     ...themeSchema,
     i18n: {

@@ -1,16 +1,11 @@
 /// <reference types="vite/client" />
+/// <reference types="react-router" />
 /// <reference types="@shopify/oxygen-workers-types" />
 
 // Enhance TypeScript's built-in typings.
 import "@total-typescript/ts-reset";
-import type {
-  HydrogenEnv,
-  HydrogenSessionData,
-  Storefront as StorefrontBase,
-} from "@shopify/hydrogen";
-import type { WeaverseClient } from "@weaverse/hydrogen";
-import type { createHydrogenRouterContext } from "./app/.server/context";
-import type { I18nLocale, StoreLocalization } from "./app/types/locale";
+import type { WeaverseEnv } from "@weaverse/hydrogen/react-router";
+import type { AppContext } from "./app/.server/context";
 
 declare global {
   /**
@@ -18,8 +13,17 @@ declare global {
    */
   const process: { env: { NODE_ENV: "production" | "development" } };
 
-  interface Env extends HydrogenEnv {
-    // declare additional Env parameter use in the fetch handler and Remix loader context here
+  /** The Oxygen worker bindings (`.env` locally). */
+  interface Env extends WeaverseEnv {
+    SESSION_SECRET: string;
+    PUBLIC_STORE_DOMAIN: string;
+    PUBLIC_STOREFRONT_API_TOKEN?: string;
+    /** Injected by Oxygen for a linked storefront; enables the private client. */
+    PRIVATE_STOREFRONT_API_TOKEN?: string;
+    PUBLIC_STOREFRONT_ID?: string;
+    PUBLIC_CHECKOUT_DOMAIN: string;
+    SHOP_ID: string;
+    PUBLIC_CUSTOMER_ACCOUNT_API_CLIENT_ID: string;
     PUBLIC_GOOGLE_GTM_ID: string;
     // Private — server-only. Never prefix with PUBLIC_ or return from loaders.
     JUDGEME_PRIVATE_API_TOKEN: string;
@@ -38,25 +42,20 @@ declare global {
     // when NODE_ENV is production.
     B2BRIDGE_DEV_CUSTOMER_ID?: string;
     WEAVERSE_HOST?: string;
-    WEAVERSE_API_KEY: string;
+    WEAVERSE_PROJECT_ID: string;
+    WEAVERSE_API_KEY?: string;
+  }
+
+  interface Window {
+    dataLayer: any[];
   }
 }
 
 declare module "react-router" {
-  interface AppLoadContext extends Awaited<
-    ReturnType<typeof createHydrogenRouterContext>
-  > {
-    // to change context type, change createHydrogenRouterContext() instead
-    // Override storefront type to use I18nLocale instead of I18nBase so that
-    // pathPrefix / currency / label etc. are visible to consumers of context.
-    storefront: Omit<StorefrontBase, "i18n"> & {
-      i18n: I18nLocale;
-    };
-    weaverse: WeaverseClient;
-    /** Locales this request may serve, resolved from Shopify Markets. */
-    localization: StoreLocalization;
-    additionalContext: HydrogenAdditionalContext;
-  }
+  // `server.ts` copies the app context onto React Router's context; to change
+  // its shape, change `createAppContext()` instead.
+  interface AppLoadContext extends AppContext {}
+  interface RouterContextProvider extends AppContext {}
 
   // TODO: remove this once we've migrated our loaders to `Route.LoaderArgs`
   interface LoaderFunctionArgs {
@@ -66,15 +65,5 @@ declare module "react-router" {
   // TODO: remove this once we've migrated our loaders to `Route.ActionArgs`
   interface ActionFunctionArgs {
     context: AppLoadContext;
-  }
-
-  interface SessionData extends HydrogenSessionData {
-    // declare local additions to the Remix session data here
-  }
-}
-
-declare global {
-  interface Window {
-    dataLayer: any[];
   }
 }

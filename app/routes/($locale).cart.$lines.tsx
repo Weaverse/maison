@@ -1,4 +1,7 @@
-import { type LoaderFunctionArgs, redirect } from "react-router";
+import type { LoaderFunctionArgs } from "react-router";
+import { checkoutFromPermalink } from "~/.server/cart";
+import { b2bridgeOwnsCheckout } from "~/utils/b2bridge/checkout-routing";
+import { prefixPathWithLocale } from "~/utils/locale";
 
 /**
  * Automatically creates a new cart based on the URL and redirects straight to checkout.
@@ -17,50 +20,38 @@ import { type LoaderFunctionArgs, redirect } from "react-router";
  * /cart/41007289663544:1,41007289696312:2?discount=HYDROBOARD
  *
  * ```
+ *
+ * Permalinks with `?payment` (the Shop Pay button's) are answered by Hydrogen
+ * before this route, except for a buyer B2Bridge charges; see `server.ts`.
+ * That buyer is left at the cart, never sent to Shopify's checkout.
  * @preserve
  */
 export async function loader({ request, context, params }: LoaderFunctionArgs) {
-  const { cart } = context;
-  const { lines } = params;
-  const linesMap = lines?.split(",").map((line) => {
-    const lineDetails = line.split(":");
-    const variantId = lineDetails[0];
-    const quantity = Number.parseInt(lineDetails[1], 10);
-
+  const { storefront, customerAccount, env, cartOwnership } = context;
+  const lines = (params.lines ?? "").split(",").map((line) => {
+    const [variantId, quantity] = line.split(":");
     return {
       merchandiseId: `gid://shopify/ProductVariant/${variantId}`,
-      quantity,
+      quantity: Number.parseInt(quantity, 10),
     };
   });
-
-  const url = new URL(request.url);
-  const searchParams = new URLSearchParams(url.search);
-
-  const discount = searchParams.get("discount");
-  const discountArray = discount ? [discount] : [];
-
-  //! create a cart
-  const result = await cart.create({
-    lines: linesMap,
-    discountCodes: discountArray,
-  });
-
-  const cartResult = result.cart;
-
-  if (result.errors?.length || !cartResult) {
-    throw new Response("Link may be expired. Try checking the URL.", {
-      status: 410,
-    });
-  }
-
-  // Update cart id in cookie
-  const headers = cart.setCartId(cartResult.id);
-
-  //! redirect to checkout
-  if (cartResult.checkoutUrl) {
-    return redirect(cartResult.checkoutUrl, { headers });
-  }
-  throw new Error("No checkout URL found");
+  // Always a new cart, with the code and a signed-in buyer on it, straight
+  // to checkout; refused or unanswered, never to checkout (see
+  // `checkoutFromPermalink`). A buyer B2Bridge charges stops at the cart.
+  const b2bridgeCheckout = b2bridgeOwnsCheckout(
+    env,
+    cartOwnership.customerSubject,
+  );
+  return checkoutFromPermalink(
+    { request, storefront, customerAccount },
+    {
+      lines,
+      discount: new URL(request.url).searchParams.get("discount"),
+      cartPath: b2bridgeCheckout
+        ? prefixPathWithLocale("/cart", storefront.locale)
+        : undefined,
+    },
+  );
 }
 
 export default function Component() {

@@ -1,9 +1,9 @@
-import type { HydrogenComponentProps } from "@weaverse/hydrogen";
-import { createSchema } from "@weaverse/hydrogen";
+import type { WeaverseComponentProps } from "@weaverse/hydrogen/react-router";
+import { createSchema } from "@weaverse/hydrogen/react-router";
 import { backgroundInputs } from "~/components/background-image";
 import { layoutInputs, Section } from "~/components/section";
 
-interface CompanyStoryProps extends HydrogenComponentProps {
+interface CompanyStoryProps extends WeaverseComponentProps {
   ref?: React.Ref<HTMLElement>;
 }
 

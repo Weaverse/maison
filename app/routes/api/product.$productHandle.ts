@@ -1,9 +1,10 @@
 import type { LoaderFunction } from "react-router";
 import { data } from "react-router";
-import type { ProductQuery } from "storefront-api.generated";
 import invariant from "tiny-invariant";
 import { PRODUCT_QUERY } from "~/graphql/queries";
 
+import { CACHE_DEFAULT } from "~/utils/cache";
+import { unwrapStorefront } from "~/utils/storefront";
 /**
  * Product API loader — `/api/product/{handle}`
  *
@@ -34,18 +35,16 @@ export const loader: LoaderFunction = async ({ context, params }) => {
     const buyerVariables =
       buyer?.companyLocationId && buyer?.customerAccessToken ? { buyer } : {};
 
-    const { product, shop } = await storefront.query<ProductQuery>(
-      PRODUCT_QUERY,
-      {
+    const { product, shop } = await storefront
+      .graphql(PRODUCT_QUERY, {
         variables: {
           handle: productHandle,
           ...buyerVariables,
           selectedOptions: [],
-          language: storefront.i18n.language,
-          country: storefront.i18n.country,
         },
-      },
-    );
+        cache: CACHE_DEFAULT,
+      })
+      .then(unwrapStorefront);
     return data({
       shop,
       product,

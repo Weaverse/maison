@@ -1,6 +1,4 @@
 import {
-  type ActionFunction,
-  type ActionFunctionArgs,
   type AppLoadContext,
   type LoaderFunctionArgs,
   redirect,
@@ -8,29 +6,25 @@ import {
 import { EXPIRED_CART_COOKIE } from "~/utils/cart-ownership";
 
 /**
- * The cart id Hydrogen keeps, expired.
+ * Signs the shopper out when the account routes find their session unusable,
+ * and lets go of their cart.
  *
- * `cartSetIdDefault` writes the id to a cookie named `cart` at the root path,
- * and nothing about signing out touches it. Detaching the buyer identity below
- * leaves the cart itself with the same lines, so the next person to sign in on
- * this browser could open it and find the previous buyer's lines and `b2b_*`
- * checkout attributes. Expiring the cookie makes the next `add to cart` here
- * start a new cart.
+ * The cart keeps the same lines and `b2b_*` checkout attributes after a
+ * sign-out, so the next person to sign in on this browser could open it and
+ * find the previous buyer's lines. Expiring the cookie makes the next add here
+ * start a new cart. The cart itself still carries the buyer: classic Hydrogen
+ * detached them first, but a cart nobody holds a cookie for is out of reach,
+ * and the ownership gate releases any cart still recorded against a customer
+ * who is no longer signed in.
+ *
+ * The sign-out form posts to Hydrogen's own `/account/logout` handler, which
+ * answers before this route; this is only `doLogout()` and the redirect a
+ * `GET` falls back to.
  */
 export async function doLogout(context: AppLoadContext) {
-  try {
-    await context.cart.updateBuyerIdentity({
-      companyLocationId: null,
-      customerAccessToken: null,
-    });
-  } catch (error) {
-    // A Shopify outage must not keep this browser signed in or retain its cart.
-    console.warn("[cart] buyer identity detach failed on logout:", error);
-  }
-
   const response = await context.customerAccount.logout();
   // Appended to a copy rather than to the response: `logout` *sets*
-  // `Set-Cookie` to the destroyed session, so a header handed to it through
+  // `Set-Cookie` to the cleared session, so a header handed to it through
   // `options.headers` is overwritten rather than kept.
   const headers = new Headers(response.headers);
   headers.append("Set-Cookie", EXPIRED_CART_COOKIE);
@@ -45,9 +39,3 @@ export async function loader({ params }: LoaderFunctionArgs) {
   const locale = params.locale;
   return redirect(locale ? `/${locale}` : "/");
 }
-
-export const action: ActionFunction = async ({
-  context,
-}: ActionFunctionArgs) => {
-  return doLogout(context);
-};
