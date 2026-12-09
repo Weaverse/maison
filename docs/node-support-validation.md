@@ -100,6 +100,32 @@ typecheck step, before the probe: `tsc` ran out of heap on macOS, and
 The credential-free probe is not evidence of real Shopify catalog or Studio
 behavior.
 
+## Storefront and Studio acceptance
+
+Checked manually on December 9, 2026, against commit `7faf88e7` in a fresh
+clone, installed with `npm@10.9.8 ci --engine-strict`, and run with
+`npm run dev` on Node 24.19.0 (npm 11.17.0), macOS arm64, Google Chrome
+158.0.8127.108. A disposable Shopify store and Weaverse project were used;
+their identifiers are intentionally not recorded here.
+
+| Check | Result | How it was verified |
+| --- | --- | --- |
+| Home, product and collection pages outside Studio | Passed | HTTP 200 with real catalog data: 16 products on `/products`, a product page with price, images from the Shopify CDN and `og:type=product`, and a collection page with its products and price filter |
+| Studio connects to the local preview `http://localhost:3456` | Passed | Observed in Studio |
+| A section edit appears in the preview (revalidation) | Passed | A heading changed to a marker string, observed in the Studio preview before publishing |
+| Publish persists | Passed | After publishing, the server-rendered home page outside Studio contained the marker in the heading |
+| Reload and reconnect | Passed | Studio reloaded and reconnected; after restarting `npm run dev` (new process) the published marker was still rendered |
+| Revert | Passed | After reverting and publishing again, the marker no longer appeared on the home page |
+
+At first the Studio product picker in section settings was empty. The QA
+checkout's `.env` held incorrect values; after correcting them and restarting
+the dev server the picker listed the store's products. This was a
+configuration problem, not a Node runtime issue.
+
+This covers Node 24 on macOS only; the other runtimes and operating systems
+are covered by the credential-free workflow above, not by a manual Studio
+check.
+
 ## Outstanding acceptance
 
 - `hydrogen gql check` (the last stage of `npm run typecheck`) fails on
@@ -113,10 +139,6 @@ behavior.
   hosted macOS runners (7 GB) it exceeds Node's default heap limit, so the
   workflow gives the type checker a 4 GB heap. Developers on 8 GB machines may
   need `NODE_OPTIONS=--max-old-space-size=4096` for `npm run typecheck`.
-
-- Validate home, product, and collection rendering plus Studio connection,
-  editing, revalidation, publishing, persistence, and reload against an
-  approved disposable store and project on this candidate.
 - Fresh onboarding through a published Weaverse CLI release remains tracked
   by [Weaverse/weaverse#565](https://github.com/Weaverse/weaverse/issues/565).
 - The published MiniOxygen 4.3.0 security gaps are recorded separately in
