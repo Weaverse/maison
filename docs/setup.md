@@ -40,6 +40,9 @@ Maison tracks `package-lock.json`; use npm and `npm ci` for reproducible
 installs. Do not add a second lockfile — `npm run clean` removes stray
 `pnpm-lock.yaml` for this reason.
 
+The supported Node and operating-system checks are recorded in
+[Node support validation](node-support-validation.md).
+
 Oxygen is available through Shopify's Hydrogen sales channel. A development
 store works for development, although its Oxygen deployment URLs are private
 and require a store login.
