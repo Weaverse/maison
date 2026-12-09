@@ -1,0 +1,104 @@
+name: Node compatibility
+
+on:
+  pull_request:
+    paths:
+      - package.json
+      - package-lock.json
+      - .npmrc
+      - .github/workflows/node22-support.yml
+      - scripts/check-dev-runtime.mjs
+      - scripts/runtime-vite.config.ts
+      - scripts/fixtures/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    name: Node ${{ matrix.node }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    # Windows may run the bounded dev-runtime probe twice after a transient
+    # MiniOxygen cold-start failure; keep enough headroom for both attempts.
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 25 || 20 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        # Required minimums and current patched releases in both supported majors.
+        node: [22.18.0, 22.x, 24.11.0, 24.x]
+    env:
+      SHOPIFY_CLI_NO_ANALYTICS: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      # Keep npm at the audited version used for the compatibility evidence.
+      - name: Use the audited npm version
+        if: runner.os != 'Windows'
+        run: npm install --global npm@10.9.8 --no-audit --no-fund
+      # Bootstrap from the npm bundled beside node.exe on hosted Windows runners.
+      - name: Use the audited npm version on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $nodeDir = Split-Path (Get-Command node).Source
+          & node (Join-Path $nodeDir 'node_modules/npm/bin/npm-cli.js') install --global npm@10.9.8 --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Record runtime and candidate
+        run: |
+          node --version
+          npm --version
+          git rev-parse HEAD
+          node -e "const fs = require('node:fs'); const crypto = require('node:crypto'); console.log(crypto.createHash('sha256').update(fs.readFileSync('package-lock.json')).digest('hex'));"
+      - name: Install from the committed lockfile
+        run: npm ci --engine-strict --no-audit --no-fund
+      - name: Verify the resolved dependency graph
+        run: npm ls @shopify/cli @shopify/mini-oxygen body-parser undici vite rolldown esbuild framer-motion motion-dom motion-utils --all
+      - name: Verify locked Shopify and MiniOxygen versions
+        run: node -e "const assert = require('node:assert/strict'); const lock = require('./package-lock.json').packages; for (const name of ['@shopify/cli', '@shopify/mini-oxygen']) { const installed = require('./node_modules/' + name + '/package.json').version; const locked = lock['node_modules/' + name].version; console.log(name, installed); assert.equal(installed, locked); }"
+      # `tsc --noEmit` reaches about 2.7 GB resident memory on this codebase,
+      # on main as well. Hosted macOS runners have 7 GB, where Node's default
+      # heap limit stops it near 2 GB; give the type checker a 4 GB heap.
+      - name: Check types
+        if: runner.os != 'Windows'
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: npm run typecheck
+      # `npm run typecheck` ends with `hydrogen gql check`, which passes the
+      # schema to gql.tada as an absolute path. On Windows that path
+      # (D:\...\storefront.schema.json) parses as a URL with protocol `d:`, so
+      # gql.tada tries to fetch it and fails with "[Network] fetch failed".
+      # That is an upstream Hydrogen CLI / gql.tada defect, recorded in
+      # docs/node-support-validation.md. Run the other two typecheck stages
+      # on Windows; the GraphQL document check runs on Linux and macOS.
+      - name: Check types (without the GraphQL document check)
+        if: runner.os == 'Windows'
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        shell: bash
+        run: |
+          npx react-router typegen
+          npx tsc --noEmit
+      - name: Check translations
+        run: npm run i18n:check
+      - name: Run unit tests
+        run: npm run test:unit
+      - name: Build storefront
+        run: npm run build
+      - name: Check Vite dev, SSR guard and dependency optimization
+        id: dev
+        env:
+          MAISON_RUNTIME_LOG: ${{ runner.temp }}/maison-dev-runtime.log
+        run: node scripts/check-dev-runtime.mjs
+      - name: Preserve dev failure diagnostics
+        if: ${{ failure() && steps.dev.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-compat-dev-${{ matrix.os }}-${{ matrix.node }}
+          path: ${{ runner.temp }}/maison-dev-runtime.log
+          if-no-files-found: ignore
+          retention-days: 7
