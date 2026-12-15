@@ -79,7 +79,17 @@ export function CollectionCard({
     >
       {collectionImage ? (
         <div
-          className="overflow-hidden"
+          // `w-full` is what makes the image follow the column width. The card
+          // is a column flex box, but the shared `Link` brings `items-center`
+          // with it, so a child with no width of its own is sized to its
+          // content rather than stretched. Content width here is the image's
+          // own 300px, so above a 300px column the frame stopped growing: at
+          // "Items per row" 3 it filled 76% of the card and at 2 only 49%,
+          // leaving the card's background as a margin nobody asked for, while
+          // 4, 5 and 6 looked right. The ratio itself was never wrong — it is
+          // the size that stopped tracking. The placeholder branch below
+          // already carried `w-full`; this one was missed.
+          className="w-full overflow-hidden"
           style={{ borderRadius: `${imageBorderRadius}px` }}
         >
           <Image
