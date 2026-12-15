@@ -28,6 +28,7 @@
   --color-body-subtle: var(--color-text-subtle);
   --color-body-inverse: var(--color-text-inverse);
   --color-background: var(--color-background);
+  --color-background-subtle: var(--color-background-subtle);
   --color-line: var(--color-line);
   --color-line-subtle: var(--color-line-subtle);
 

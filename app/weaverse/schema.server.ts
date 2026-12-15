@@ -347,6 +347,16 @@ export const themeSchema: WeaverseThemeSchema = {
         },
         {
           type: "color",
+          // The design system's Background/subtle-(ui): the quiet surface a
+          // message row or a panel sits on inside a white card, where the
+          // page background would leave it invisible and a border colour
+          // would be too dark.
+          label: "Background (subtle)",
+          name: "colorBackgroundSubtle",
+          defaultValue: "#F2F0EE",
+        },
+        {
+          type: "color",
           label: "Borders",
           name: "colorLine",
           defaultValue: "#A79D95",
