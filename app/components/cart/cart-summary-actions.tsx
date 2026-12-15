@@ -28,7 +28,12 @@ export function NoteDialog({
   // A local draft, so the store's answer never overwrites typing in progress.
   const [note, setNote] = useState(currentNote ?? "");
   const [submitted, setSubmitted] = useState(false);
-  const saved = submitted && !pending && !failed;
+  // Once the save settles, exactly one of the two rows shows. `failed` was
+  // already read here to keep the success row off a failed save; Figma
+  // 7796-11527 draws the row that was missing on the other side of it, so a
+  // shopper whose note did not save is now told so instead of seeing nothing.
+  const answered = submitted && !pending;
+  const saved = answered && !failed;
 
   return (
     <Dialog.Portal>
@@ -41,7 +46,12 @@ export function NoteDialog({
         }}
         className={cn(
           "fixed z-50 overflow-hidden",
-          "rounded-2xl bg-white p-6 shadow-xl",
+          // 12px, where the discount and gift-card panels beside it keep 16px.
+          // The 25 Nov review set popups at 16px and the 6 Dec one asked for 12px
+          // on this panel by name; the narrower reading was taken deliberately
+          // rather than restyling panels nobody had looked at. Review the three
+          // together before matching them up.
+          "rounded-xl bg-white p-6 shadow-xl",
           "data-[state=open]:animate-slide-up data-[state=closed]:animate-slide-down",
           layout === "drawer"
             ? "w-[calc(100%-24px)] max-w-[461px] bottom-0 right-0 [--slide-up-from:100%] [--slide-down-duration:300ms] [--slide-down-to:100%]"
@@ -79,6 +89,9 @@ export function NoteDialog({
             }}
           />
           {saved && <Banner variant="success">{t("cart.noteSaved")}</Banner>}
+          {answered && failed && (
+            <Banner variant="error">{t("cart.noteFailed")}</Banner>
+          )}
           <Button
             // The register gives no `type`, assuming a plain <button>, which
             // submits; the theme's Button defaults to `type="button"`.
