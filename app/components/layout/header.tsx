@@ -62,7 +62,6 @@ export function Header() {
         "transition-all duration-300 ease-in-out",
         "bg-(--color-header-bg) hover:bg-(--color-header-bg)",
         "text-(--color-header-text) hover:text-(--color-header-text)",
-        "border-line-subtle border-b",
         layoutWidth({ padding: headerWidth }),
         scrolled ? "shadow-header" : "shadow-none",
         enableTransparent
@@ -73,7 +72,7 @@ export function Header() {
           : "sticky top-0",
         isTransparent
           ? [
-              "border-transparent bg-transparent",
+              "bg-transparent",
               "text-(--color-transparent-header-text)",
               "[&_.cart-count]:text-(--color-header-text)",
               "[&_.main-logo]:opacity-0 hover:[&_.main-logo]:opacity-100",

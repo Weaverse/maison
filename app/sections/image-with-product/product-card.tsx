@@ -1,4 +1,5 @@
 import { TagIcon } from "@phosphor-icons/react";
+import type { CSSProperties } from "react";
 import type { MoneyV2 } from "@shopify/hydrogen/storefront-api-types";
 import {
   type WeaverseComponentLoaderArgs,
@@ -9,8 +10,10 @@ import {
   type WeaverseImage,
   type WeaverseProduct,
 } from "@weaverse/hydrogen/react-router";
+import { variants as buttonVariants } from "~/components/button";
 import { Image } from "~/components/image";
 import { Link } from "~/components/link";
+import { QuickShopTrigger } from "~/components/product/quick-shop";
 import { PRODUCT_QUERY } from "~/graphql/queries";
 import { cn } from "~/utils/cn";
 import { isDiscounted } from "~/utils/product";
@@ -31,6 +34,20 @@ interface ImageWithProductCardData {
   comparePriceColor?: string;
   tagIconColor?: string;
 }
+
+/**
+ * The button's reveal, driven by the article's `group`.
+ *
+ * Both the live trigger and the placeholder that stands in for it carry this,
+ * so it is written once: the two have to travel together or the card changes
+ * height the moment a merchant picks a product.
+ */
+const REVEALED_ON_HOVER = cn(
+  "transition-all duration-500 ease-out",
+  "pointer-events-none translate-y-6 opacity-0",
+  "md:group-focus-within:pointer-events-auto md:group-focus-within:translate-y-0 md:group-focus-within:opacity-100",
+  "md:group-hover:pointer-events-auto md:group-hover:translate-y-0 md:group-hover:opacity-100",
+);
 
 function resolveImage(value?: WeaverseImage | string) {
   if (!value) {
@@ -166,22 +183,73 @@ export default function ImageWithProductCard(props: ImageWithProductCardProps) {
 
           <div className="grid grid-rows-[0fr] transition-all duration-500 ease-out md:group-focus-within:grid-rows-[1fr] md:group-hover:grid-rows-[1fr]">
             <div className="overflow-hidden">
-              <Link
-                to={href}
-                className={cn(
-                  "block w-full px-6 py-[18px] text-center text-sm tracking-wide",
-                  "transition-all duration-500 ease-out",
-                  "pointer-events-none translate-y-6 opacity-0",
-                  "md:group-focus-within:pointer-events-auto md:group-focus-within:translate-y-0 md:group-focus-within:opacity-100",
-                  "md:group-hover:pointer-events-auto md:group-hover:translate-y-0 md:group-hover:opacity-100",
-                )}
-                style={{
-                  backgroundColor: buttonBackgroundColor,
-                  color: buttonTextColor,
-                }}
-              >
-                {buttonText || t("product.selectOptions")}
-              </Link>
+              {product?.handle ? (
+                /* Opens the Quick Shop dialog rather than leaving for the
+                   product page. "View product details" above is the way out
+                   of the section; this button is the way to buy without
+                   taking one, which is the whole point of a card laid over a
+                   lifestyle image.
+
+                   `placement="custom"` because neither of the product card's
+                   two positions fits: the reveal is driven by the article's
+                   `group`, and the colours are the section's own settings
+                   rather than the theme's button tokens. */
+                <QuickShopTrigger
+                  productHandle={product.handle}
+                  placement="custom"
+                  buttonType="text"
+                  buttonText={buttonText}
+                  variant="custom"
+                  buttonStyle={{
+                    backgroundColor: buttonBackgroundColor,
+                    textColor: buttonTextColor,
+                    borderColor: buttonBackgroundColor,
+                    // The link this replaced did not change on hover, and the
+                    // settings offer no second colour to change to.
+                    backgroundColorHover: buttonBackgroundColor,
+                    textColorHover: buttonTextColor,
+                    borderColorHover: buttonBackgroundColor,
+                  }}
+                  className={cn(
+                    REVEALED_ON_HOVER,
+                    "w-full text-sm tracking-wide",
+                  )}
+                />
+              ) : (
+                /* No product picked yet. The card has to measure the same
+                   before and after a merchant picks one, so this is drawn
+                   from the button's own cva rather than from a copy of its
+                   classes. The copy is what went wrong first: it carried the
+                   padding across but not `border` or the corner radius, so
+                   the placeholder sat square and 2px short of the real
+                   button. Anything the button gains from here on comes with
+                   it. */
+                <div
+                  aria-hidden
+                  className={cn(
+                    buttonVariants({ variant: "custom" }),
+                    REVEALED_ON_HOVER,
+                    "w-full text-sm tracking-wide",
+                  )}
+                  style={
+                    {
+                      // Same six the live trigger sets, so the two are the
+                      // same box. Hover repeats the resting colours because
+                      // the section offers no second set, and leaving the
+                      // `-hover` vars undefined would blank the background
+                      // the moment a cursor crossed it.
+                      "--btn-text": buttonTextColor,
+                      "--btn-bg": buttonBackgroundColor,
+                      "--btn-border": buttonBackgroundColor,
+                      "--btn-text-hover": buttonTextColor,
+                      "--btn-bg-hover": buttonBackgroundColor,
+                      "--btn-border-hover": buttonBackgroundColor,
+                    } as CSSProperties
+                  }
+                >
+                  {buttonText || t("product.selectOptions")}
+                </div>
+              )}
             </div>
           </div>
         </div>

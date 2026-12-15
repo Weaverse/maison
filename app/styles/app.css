@@ -16,7 +16,10 @@
   --breakpoint-xl: 80em;
   --breakpoint-2xl: 96em;
 
-  --shadow-header: 0 2px 5px #0000000f;
+  /* Blur only; the offset and the alpha are what the design kept. The 5px
+     it carried read as a band under a header that also had a border, and
+     the border is gone. */
+  --shadow-header: 0 2px 4px #0000000f;
 }
 
 @theme inline {
@@ -28,6 +31,7 @@
   --color-body-subtle: var(--color-text-subtle);
   --color-body-inverse: var(--color-text-inverse);
   --color-background: var(--color-background);
+  --color-background-subtle: var(--color-background-subtle);
   --color-line: var(--color-line);
   --color-line-subtle: var(--color-line-subtle);
 

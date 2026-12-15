@@ -5,6 +5,7 @@ export function GlobalStyle() {
   if (settings) {
     const {
       colorBackground,
+      colorBackgroundSubtle,
       colorText,
       colorTextSubtle,
       colorTextInverse,
@@ -54,6 +55,7 @@ export function GlobalStyle() {
 
               /* Colors (general) */
               --color-background: ${colorBackground};
+              --color-background-subtle: ${colorBackgroundSubtle};
               --color-text: ${colorText};
               --color-text-subtle: ${colorTextSubtle};
               --color-text-inverse: ${colorTextInverse};
