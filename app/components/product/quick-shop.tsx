@@ -9,7 +9,7 @@ import clsx from "clsx";
 import { useEffect, useState } from "react";
 import { useFetcher } from "react-router";
 import type { ProductQuery } from "~/graphql/queries";
-import { Button } from "~/components/button";
+import { Button, type ButtonStyleProps } from "~/components/button";
 import { B2BPricingProvider } from "~/components/cart/b2b-cart-pricing";
 import { Link } from "~/components/link";
 import { ProductMedia } from "~/components/product/product-media";
@@ -77,8 +77,17 @@ export function QuickShop({
         </div>
         <div className="flex flex-col gap-3 justify-between max-h-full">
           <div className="space-y-2.5">
+            {/* The title goes to the product the way the title on a card
+                does. "View full details" below leads to the same page, but a
+                shopper reaching for the heading should not have to find it. */}
             <h3 className="text-3xl font-normal leading-tight">
-              {product.title}
+              <Link
+                to={`/products/${product.handle}`}
+                prefetch="intent"
+                className="inline"
+              >
+                {product.title}
+              </Link>
             </h3>
             <div className="flex items-center gap-2 text-body-subtle">
               <span className="text-sm">{t("product.from")}</span>
@@ -215,14 +224,25 @@ export function QuickShopTrigger({
   buttonText,
   placement = "image",
   variant,
+  className,
+  buttonStyle,
 }: {
   productHandle: string;
   showOnHover?: boolean;
   buttonType?: "icon" | "text";
   buttonText?: string;
-  placement?: "image" | "bottom";
+  /**
+   * Where the trigger sits. `image` and `bottom` carry the product card's two
+   * positions; `custom` carries none of their classes and leaves the caller's
+   * `className` to place and size the button on its own.
+   */
+  placement?: "image" | "bottom" | "custom";
   /** Overrides the variant each placement picks for itself. */
-  variant?: "primary" | "secondary" | "outline";
+  variant?: "primary" | "secondary" | "outline" | "custom";
+  /** Appended to the trigger's own classes. */
+  className?: string;
+  /** Colours for `variant="custom"`, where a section owns the button's look. */
+  buttonStyle?: Partial<ButtonStyleProps>;
 }) {
   const { t } = useTranslation();
   // Explicit text (if a caller ever passes one) wins; otherwise the label
@@ -292,6 +312,7 @@ export function QuickShopTrigger({
         variant={variant ?? (placement === "image" ? "secondary" : "outline")}
         onClick={handleOpen}
         loading={isLoading}
+        {...buttonStyle}
         className={clsx(
           "group/quick-shop",
           placement === "image" && [
@@ -307,6 +328,7 @@ export function QuickShopTrigger({
               "opacity-0 transition-opacity group-hover:opacity-100",
           ],
           placement === "bottom" && ["w-full shadow-xs"],
+          className,
         )}
       >
         {buttonType === "icon" && placement === "image" ? (
