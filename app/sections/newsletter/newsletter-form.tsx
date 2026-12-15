@@ -70,6 +70,12 @@ function NewsLetterForm(props: NewsLetterInputProps) {
           className={clsx(
             inputVariants({ borderRadius }),
             "border-(--color-line)",
+            // The radius lives on this wrapper and the field inside it is
+            // square, so the field's own background is not clipped by it.
+            // Normally the field is transparent and nothing shows; Chrome's
+            // autofill paints one, and its corners then sat outside the
+            // rounded border as two blue squares.
+            "overflow-hidden",
           )}
           style={{
             backgroundColor: inputBackgroundColor,
