@@ -23,11 +23,6 @@ export async function loader(args: LoaderFunctionArgs) {
     type = "CUSTOM";
   }
 
-  // INDEX uses the code-defined homepage SEO; CUSTOM pages (root-level
-  // Weaverse handles served by this route) get their SEO from Weaverse
-  // via getWeaverseSeoMeta in the meta export below.
-  const seo = type === "INDEX" ? seoPayload.home() : null;
-
   // Load async data in parallel for better performance
   const [weaverseData, { shop }] = await Promise.all([
     context.weaverse.loadPage({ type }),
@@ -35,6 +30,12 @@ export async function loader(args: LoaderFunctionArgs) {
       .graphql(SHOP_QUERY, { cache: CACHE_DEFAULT })
       .then(unwrapStorefront),
   ]);
+
+  // INDEX uses the code-defined homepage SEO, built from the shop's name and
+  // description; CUSTOM pages (root-level Weaverse handles served by this
+  // route) get their SEO from Weaverse via getWeaverseSeoMeta in the meta
+  // export below.
+  const seo = type === "INDEX" ? seoPayload.home({ shop }) : null;
 
   // Check weaverseData after parallel loading
   validateWeaverseData(weaverseData);

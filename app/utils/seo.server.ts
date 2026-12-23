@@ -19,13 +19,24 @@ function root({
   shop: ShopFragment;
   url: Request["url"];
 }): SeoConfig {
+  // Share image for pages without their own: the shop's brand cover image
+  // (Shopify admin > Settings > Brand), else its logo.
+  const shareImage = shop.brand?.coverImage?.image ?? shop.brand?.logo?.image;
+
   return {
     title: shop?.name,
-    titleTemplate: "%s | Weaverse Hydrogen Demo Store",
+    titleTemplate: storeTitleTemplate(shop?.name),
     description: truncate(shop?.description ?? ""),
     handle: "@weaverse",
     type: "website",
     siteName: shop?.name,
+    media: shareImage && {
+      type: "image",
+      url: shareImage.url,
+      width: shareImage.width,
+      height: shareImage.height,
+      altText: shareImage.altText || shop.name,
+    },
     url,
     robots: {
       noIndex: false,
@@ -52,11 +63,15 @@ function root({
   };
 }
 
-function home(): SeoConfig {
+function home({
+  shop,
+}: {
+  shop?: Pick<ShopFragment, "name" | "description">;
+}): SeoConfig {
   return {
     title: "Home",
-    titleTemplate: "%s | Weaverse Hydrogen Demo Store",
-    description: "The best Shopify Hydrogen Theme Customizer",
+    titleTemplate: storeTitleTemplate(shop?.name),
+    description: truncate(shop?.description ?? ""),
     robots: {
       noIndex: false,
       noFollow: false,
@@ -478,6 +493,11 @@ export const seoPayload = {
   product,
   root,
 };
+
+/** Ends page titles with the store's name, or leaves them bare without one. */
+function storeTitleTemplate(storeName: string | null | undefined): string {
+  return storeName ? `%s | ${storeName}` : "%s";
+}
 
 /**
  * Truncate a string to a given length, adding an ellipsis if it was truncated
