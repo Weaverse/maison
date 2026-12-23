@@ -78,7 +78,11 @@ export async function loader(args: LoaderFunctionArgs) {
 }
 
 export const meta = ({ data }: MetaArgs<typeof loader>) => {
-  return getSeoMeta(data?.seo as SeoConfig);
+  // Routes without their own meta render the root SEO, whose title is the
+  // store name: skip the `%s | <store name>` template so it isn't doubled.
+  // Routes that merge the root SEO still inherit the template.
+  const seo = data?.seo as SeoConfig | undefined;
+  return getSeoMeta(seo && { ...seo, titleTemplate: null });
 };
 
 export function ErrorBoundary({ error }: { error: Error }) {

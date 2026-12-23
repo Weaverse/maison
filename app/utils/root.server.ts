@@ -337,6 +337,17 @@ const LAYOUT_QUERY = gql(`
       logo {
         image {
           url
+          width
+          height
+          altText
+        }
+      }
+      coverImage {
+        image {
+          url
+          width
+          height
+          altText
         }
       }
     }
