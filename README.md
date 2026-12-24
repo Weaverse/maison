@@ -12,9 +12,6 @@ _Maison is an innovative Shopify theme, powered by Hydrogen, React Router 7, and
 
 ## Who is using Weaverse/Maison on production?
 These **Shopify (Plus)** brands built on top of Weaverse/Maison:
-- [Entropy Home](https://www.entropyhome.com/) - curated home goods brand operated by Entropy Bright LLC.
-- [Karma and Luck](https://www.karmaandluck.com) - modern lifestyle brand rooted in timeless traditions and spiritual intention.
-- [Baltzar](https://baltzar.com/) - curated selection of menswear brands from world renowned specialists such as Frank Clegg, Albert Thurston and Astorflex.
 - [iROCKER](https://irockersup.com/) - provide life on the water to all, with gear that goes the extra mile.
 - [Roland (Brazil)](https://store.roland.com.br/) - electronic musical instruments, drums, digital pianos, synthesizers, and dance/DJ gears.
 - [Timothy](https://timothy.london/) - British brand of premium travel goods and accessories.
