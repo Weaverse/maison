@@ -21,7 +21,6 @@ These **Shopify (Plus)** brands built on top of Weaverse/Maison:
 
 - Live store: https://maison.weaverse.dev
 - Customizing Maison on Weaverse Studio: https://studio.weaverse.io/demo?theme=maison
-  ![maison.weaverse.dev](https://cdn.shopify.com/s/files/1/0838/0052/3057/files/maison.weavverse.dev_0b0b2f77-b79e-4524-8cf5-bc22d6ec4ba9.png?v=1744963684)
 
 ## Documentation
 
@@ -55,7 +54,7 @@ These **Shopify (Plus)** brands built on top of Weaverse/Maison:
 
 ## Deployment
 
-- [Deploy to Shopify Oxygen](https://weaverse.io/docs/deployment/oxygen)
+- [Deploy to Shopify Oxygen](https://weaverse.io/docs/guides/deployment/oxygen)
 - [Deploy to Vercel](https://wvse.cc/deploy-maison-to-vercel)
 
 ## Getting started
@@ -351,8 +350,6 @@ export const components: HydrogenComponent[] = [
 ### Manage content and style your pages within Weaverse Studio
 
 Weaverse provides a convenient way to customize your theme inside the **Weaverse Studio**. You can add new sections, customize existing ones, and change the theme settings.
-
-![Maison in Weaverse Studio](https://cdn.shopify.com/s/files/1/0838/0052/3057/files/maison-in-weaverse-studio.png?v=1755247352)
 
 ### Project Structure
 
