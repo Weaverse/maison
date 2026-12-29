@@ -189,6 +189,8 @@ export const schema = createSchema({
   // Shopify customer and Company, which a general enquiry has no business
   // doing. The contact section posts to `/api/contact` instead.
   title: "B2B Signup",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-b2b-signup.v1.webp?v=1798428497",
   settings: [
     {
       group: "Content",

@@ -24,6 +24,8 @@ export default LogoList;
 export const schema = createSchema({
   type: "logo-list",
   title: "Logo list",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-logo-list.v1.webp?v=1798428497",
   childTypes: ["heading", "logo-list--items"],
   settings: [
     {

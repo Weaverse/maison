@@ -20,6 +20,8 @@ export default ColumnsWithImages;
 export const schema = createSchema({
   type: "columns-with-images",
   title: "Columns with images",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-columns-with-images.v1.webp?v=1798428497",
   // The corner radius lives on `Items`, where it rounds every image in the
   // row. The section's own radius rounds the section box — only visible with
   // a background on it — and two controls both labelled "Border radius"

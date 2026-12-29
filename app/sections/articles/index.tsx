@@ -98,6 +98,8 @@ export const loader = async (
 export const schema = createSchema({
   type: "articles",
   title: "Articles",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-articles.v1.webp?v=1798428497",
   childTypes: ["articles--header", "articles--items"],
   settings: [
     {

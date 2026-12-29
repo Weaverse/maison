@@ -18,6 +18,8 @@ export default function RelatedArticles(props: RelatedArticlesProps) {
 export const schema = createSchema({
   type: "related-articles",
   title: "Related articles",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-related-articles.v1.webp?v=1798428497",
   limit: 1,
   enabledOn: {
     pages: ["ARTICLE"],

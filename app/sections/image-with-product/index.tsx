@@ -53,6 +53,8 @@ export default function ImageWithProduct(props: ImageWithProductProps) {
 export const schema = createSchema({
   type: "image-with-product",
   title: "Image with product",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-image-with-product.v1.webp?v=1798428497",
   childTypes: ["image-with-product--card"],
   settings: [
     {

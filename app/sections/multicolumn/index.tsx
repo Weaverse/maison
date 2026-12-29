@@ -19,6 +19,8 @@ export default function Multicolumn(props: MulticolumnProps) {
 export const schema = createSchema({
   type: "multicolumn",
   title: "Multicolumn",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-multicolumn.v1.webp?v=1798428497",
   childTypes: ["multicolumn--header", "multicolumn--items"],
   settings: [
     {

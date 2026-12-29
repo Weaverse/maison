@@ -36,6 +36,8 @@ export default VariantListSection;
 export const schema = createSchema({
   type: "variant-list",
   title: "Variant list",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-variant-list.v1.webp?v=1798428497",
   enabledOn: {
     pages: ["PRODUCT"],
   },
