@@ -92,6 +92,8 @@ export default Hotspots;
 export const schema = createSchema({
   type: "hotspots",
   title: "Hotspots",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-hotspots.v1.webp?v=1798428497",
   childTypes: ["hotspots--item"],
   settings: [
     {

@@ -47,6 +47,8 @@ export default function Spacer(props: SpacerData) {
 export const schema = createSchema({
   type: "spacer",
   title: "Spacer",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-spacer.v1.webp?v=1798428497",
   settings: [
     {
       group: "Spacer",

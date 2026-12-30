@@ -134,6 +134,8 @@ export default function CollectionFilters(props: CollectionFiltersProps) {
 export const schema = createSchema({
   type: "collection-filters",
   title: "Collection filters",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-collection-filters.v1.webp?v=1798453057",
   limit: 1,
   enabledOn: {
     pages: ["COLLECTION"],

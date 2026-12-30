@@ -21,6 +21,8 @@ export default function Highlights(props: HighlightsProps) {
 export const schema = createSchema({
   type: "highlights",
   title: "Highlights",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-highlights.v1.webp?v=1798428497",
   childTypes: ["highlights--item"],
   settings: [
     {

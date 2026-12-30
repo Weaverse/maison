@@ -129,6 +129,8 @@ export default function Instagram(props: InstagramProps) {
 export const schema = createSchema({
   type: "instagram",
   title: "Instagram",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-instagram.v1.webp?v=1798428497",
   childTypes: ["instagram--item"],
   settings: [
     {

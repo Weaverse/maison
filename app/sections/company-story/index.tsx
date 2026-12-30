@@ -23,6 +23,8 @@ export default CompanyStory;
 export const schema = createSchema({
   type: "company-story",
   title: "Company story",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-company-story.v1.webp?v=1798428497",
   childTypes: [
     "company-story--image",
     "company-story--content",

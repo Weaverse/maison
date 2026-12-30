@@ -224,6 +224,8 @@ export const loader = async (
 export const schema = createSchema({
   type: "single-product",
   title: "Single product",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-single-product.v1.webp?v=1798428497",
   presets: {
     backgroundColor: "#EBEAE5",
     showThumbnails: true,

@@ -47,6 +47,8 @@ export default AccordionSection;
 export const schema: WeaverseComponentSchema = {
   type: "accordion",
   title: "Accordion",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-accordion.v1.webp?v=1798428497",
   settings: [
     // Column count leads: it is the one choice that changes the shape of the
     // section, and the shared layout and background inputs below it are the

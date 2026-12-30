@@ -24,6 +24,8 @@ export default RichText;
 export const schema = createSchema({
   type: "rich-text",
   title: "Rich text",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-rich-text.v1.webp?v=1798428497",
   settings: sectionSettings,
   childTypes: ["subheading", "heading", "paragraph", "button"],
   presets: {
