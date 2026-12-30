@@ -165,6 +165,8 @@ export default function Slideshow(
 export const schema = createSchema({
   title: "Slideshow",
   type: "slideshow",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-slideshow.v1.webp?v=1798428497",
   childTypes: ["slideshow-slide"],
   settings: [
     {

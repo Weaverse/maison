@@ -206,6 +206,8 @@ export default function HeroVideo(props: HeroVideoProps) {
 export const schema = createSchema({
   type: "hero-video",
   title: "Hero video",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-hero-video.v1.webp?v=1798428497",
   settings: [
     {
       group: "Video",

@@ -98,6 +98,8 @@ export default function ProductInformation(
 export const schema = createSchema({
   type: "main-product",
   title: "Main product",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-main-product.v1.webp?v=1798453057",
   childTypes: [
     "mp--breadcrumb",
     "mp--badges",

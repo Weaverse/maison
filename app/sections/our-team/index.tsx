@@ -80,6 +80,8 @@ const OUR_TEAM_QUERY = gql(`
 export const schema = createSchema({
   type: "our-team",
   title: "Our team",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-our-team.v1.webp?v=1798428497",
   childTypes: ["heading", "paragraph", "our-team-members"],
   settings: [
     {

@@ -20,6 +20,8 @@ export default ImageGallery;
 export const schema = createSchema({
   type: "image-gallery",
   title: "Image gallery",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-image-gallery.v1.webp?v=1798428497",
   childTypes: ["subheading", "heading", "paragraph", "image-gallery--items"],
   settings: sectionSettings,
   presets: {

@@ -23,6 +23,8 @@ export default function ContactForm(props: ContactFormProps) {
 export const schema = createSchema({
   type: "contact-form",
   title: "Contact form",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-contact-form.v1.webp?v=1798428497",
   childTypes: [
     "heading",
     "subheading",

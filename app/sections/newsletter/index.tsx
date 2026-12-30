@@ -20,6 +20,8 @@ export default NewsLetter;
 export const schema = createSchema({
   type: "newsletter",
   title: "Newsletter",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-newsletter.v1.webp?v=1798428497",
   settings: sectionSettings,
   childTypes: ["subheading", "heading", "paragraph", "newsletter--form"],
   presets: {

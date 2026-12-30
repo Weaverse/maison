@@ -177,6 +177,8 @@ export default function MapSection(props: MapSectionProps) {
 export const schema = createSchema({
   type: "map",
   title: "Map",
+  previewImage:
+    "https://cdn.shopify.com/s/files/1/0762/8642/7358/files/maison-map.v1.webp?v=1798428497",
   settings: [
     {
       group: "Map",
